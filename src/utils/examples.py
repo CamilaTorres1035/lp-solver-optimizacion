@@ -17,6 +17,46 @@ from domain.model.enums import OptimizationSense
 from domain.model.lp_model import LPModel
 from domain.validation.parsing import validate_model_form
 
+# Generador determinista de modelos grandes (Sprint 3)
+
+def _lcg_next(state: int) -> int:
+    """Un paso del generador lineal congruencial (determinista)."""
+    return (state * 1103515245 + 12345) & 0x7FFFFFFF
+
+def generate_large_example(n: int, m: int, seed: int) -> LPExample:
+    """
+    Genera un modelo determinista con n variables y m restricciones.
+    Usa un LCG propio para no depender de la versión de Python.
+    """
+    state = seed
+
+    def rand(lo: int, hi: int) -> int:
+        nonlocal state
+        state = _lcg_next(state)
+        return lo + state % (hi - lo + 1)
+
+    objective = tuple(str(rand(-5, 5) or 1) for _ in range(n))
+
+    constraints = []
+    for _ in range(m):
+        coeffs = tuple(str(rand(-3, 3)) for _ in range(n))
+        r = rand(0, 9)
+        rel = "<=" if r < 6 else (">=" if r < 8 else "=")
+        rhs = str(rand(1, 20))
+        constraints.append(ConstraintExample(coeffs, rel, rhs))
+
+    key = f"grande_{n}x{m}"
+    return LPExample(
+        key=key,
+        name=f"Modelo grande {n}×{m}",
+        description=(
+            f"Generado determinísticamente (semilla {seed}) con "
+            f"{n} variables y {m} restricciones (≤, ≥ e =)."
+        ),
+        sense="max",
+        objective=objective,
+        constraints=tuple(constraints),
+    )
 
 @dataclass(frozen=True)
 class ConstraintExample:
@@ -303,11 +343,16 @@ RUBRIC_EXAMPLES: Tuple[LPExample, ...] = (
     ),
 )
 
+# EJEMPLOS GRANDES (Sprint 3, sección 7.3)
+LARGE_EXAMPLES: Tuple[LPExample, ...] = (
+    generate_large_example(10, 10, 42),
+    generate_large_example(15, 15, 42),
+    generate_large_example(20, 20, 42),
+)
 
 # UNIÓN (solo para tests que necesitan recorrer todos)
 
-ALL_EXAMPLES: Tuple[LPExample, ...] = PUBLIC_EXAMPLES + RUBRIC_EXAMPLES
-
+ALL_EXAMPLES: Tuple[LPExample, ...] = PUBLIC_EXAMPLES + RUBRIC_EXAMPLES + LARGE_EXAMPLES
 
 # Funciones públicas
 
