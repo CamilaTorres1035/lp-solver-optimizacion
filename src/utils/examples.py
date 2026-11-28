@@ -277,9 +277,9 @@ RUBRIC_EXAMPLES: Tuple[LPExample, ...] = (
         ),
     ),
     LPExample(
-        key="revisado_ejemplo_2",
-        name="Simplex Revisado — Ejemplo 2",
-        description="Max 5x1 + 4x2 con cuatro restricciones <=.",
+        key="ejemplo_2x4",
+        name="Ejemplo 2×4 (2 variables, 4 restricciones)",
+        description="Max 5x1 + 4x2 con cuatro restricciones ≤.",
         sense="max",
         objective=("5", "4"),
         constraints=(

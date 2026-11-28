@@ -29,10 +29,10 @@ class TestSolveLp(unittest.TestCase):
         self.assertEqual(s.status, SolutionStatus.OPTIMA)
         self.assertEqual(s.optimal_value, F(36))
         self.assertIsNotNone(s.graphical)
-
-    def test_revisado_pendiente_avisa(self):
-        with self.assertRaises(NotImplementedError):
-            solve_lp(_wyndor(), SolverMethod.REVISADO)
+        
+    def test_solver_method_solo_tiene_grafico_y_gran_m(self):
+        metodos = [m for m in SolverMethod]
+        self.assertEqual(metodos, [SolverMethod.GRAFICO, SolverMethod.GRAN_M])
 
     def test_gran_m_devuelve_solution_real(self):
         s = solve_lp(_wyndor(), SolverMethod.GRAN_M)

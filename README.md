@@ -119,7 +119,7 @@ python -m unittest tests.test_performance -v
 | --- | --- | --- |
 | Sprint 0 | Completado | Tipos de dominio, `ValorM`, `linalg`, esqueleto ejecutable, pruebas de rendimiento |
 | Sprint 1 | Completado | Modelo, validación, estado de sesión, método gráfico |
-| Sprint 2 | En progreso | Gran M y casos especiales, navegación y tableau (HU-08/09) y modo Directa / Paso a paso (HU-15) listos; Revisado si hay tiempo |
+| Sprint 2 | En progreso | Gran M y casos especiales, navegación y tableau (HU-08/09) y modo Directa / Paso a paso (HU-15) listos |
 | Sprint 3 | Pendiente | Análisis de sensibilidad y exportación |
 
 ## Equipo/Autores
