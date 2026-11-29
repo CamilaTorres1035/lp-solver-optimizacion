@@ -337,27 +337,27 @@ def _render_constraint_card(idx: int, row: dict, n_variables: int, version: int)
                 _invalidate_results()
                 st.rerun()
         
-        # Inputs de la restricción: n coeficientes + relación + lado derecho, todos en una sola fila (por eso n_variables + 2 columnas).
-        input_cols = st.columns(n_variables + 2)
-        
-        for i in range(n_variables):
-            with input_cols[i]:
-                st.text_input(
-                    f"x{subscript(i + 1)}",
-                    value=row.get(f"x{i + 1}", "0"),
-                    key=f"c_{version}_{idx}_{i}",
-                    placeholder="0",
-                )
-        
-        with input_cols[-2]:
+        # Inputs de la restricción: n coeficientes + relación + lado derecho
+        for chunk in chunk_indices(n_variables):
+            cols = st.columns(len(chunk))
+            for col, i in zip(cols, chunk):
+                with col:
+                    st.text_input(
+                        f"x{subscript(i + 1)}",
+                        value=row.get(f"x{i + 1}", "0"),
+                        key=f"c_{version}_{idx}_{i}",
+                        placeholder="0",
+                    )
+        # Relación y lado derecho en una fila
+        rel_rhs_cols = st.columns(2)
+        with rel_rhs_cols[0]:
             st.selectbox(
                 "Relación",
                 options=["<=", ">=", "="],
                 index=["<=", ">=", "="].index(row.get("rel", "<=")),
                 key=f"rel_{version}_{idx}",
             )
-        
-        with input_cols[-1]:
+        with rel_rhs_cols[1]:
             st.text_input(
                 "Lado derecho",
                 value=row.get("rhs", "0"),
