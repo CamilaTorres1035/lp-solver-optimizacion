@@ -39,6 +39,12 @@ def _example_label(key: str) -> str:
     else: group = "Rúbrica"
     return f"{group} · {get_example(key).name}"
 
+def chunk_indices(n: int, size: int = 6) -> list:
+    """Índices en bloques de `size`. chunk_indices(20) -> [range(0,6), range(6,12), range(12,18), range(18,20)]
+        Facilita la separación de variables en bloques de 6 por linea al tener modelos más grandes
+    """
+    return [range(i, min(i + size, n)) for i in range(0, n, size)]
+
 def _format_number_text(text: str) -> str:
     """
     Formatea un texto numérico según el formato global (Fracción/Decimal)
