@@ -58,6 +58,9 @@ def _title(at):
 def _slider(at):
     return at.slider(key="nav_slider").value
 
+def _columnas(at):
+    """Nombres de columna de cada st.dataframe visible (AppTest los expone como pandas)."""
+    return [tuple(df.value.columns) for df in at.dataframe]
 
 class TestNavegacion(unittest.TestCase):
     def setUp(self):
@@ -105,7 +108,11 @@ class TestNavegacion(unittest.TestCase):
         self.assertEqual(len(self.at.get("html")), 0)
         self.assertEqual(len(self.at.slider), 0)
         self.assertFalse(any(v.startswith("**Iteración") for v in _markdown(self.at)))
-        self.assertEqual(len(self.at.dataframe), 1)              # holgura o exceso
+        # Solución final en tabla (Variable, Valor) + holgura o exceso; sin tableau
+        self.assertEqual(len(self.at.dataframe), 2)
+        columnas = _columnas(self.at)
+        self.assertIn(("Variable", "Valor"), columnas)
+        self.assertTrue(any(c[0].startswith("Restricción") for c in columnas))
         self.assertEqual(self.spy.call_count, 1)
 
         # Al volver, se conserva la iteración que se estaba viendo
@@ -146,7 +153,12 @@ class TestCasosBorde(unittest.TestCase):
         next(b for b in at.button if b.label == "Resolver").click().run()
         self.assertEqual(len(at.exception), 0)
         self.assertEqual(len([r for r in at.radio if r.key == "solve_mode"]), 0)
-        self.assertEqual(len(at.dataframe), 2)                   # vértices + holgura o exceso
+        # Solución final en tabla + vértices + holgura o exceso
+        self.assertEqual(len(at.dataframe), 3)
+        columnas = _columnas(at)
+        self.assertIn(("Variable", "Valor"), columnas)
+        self.assertTrue(any("Vértice" in c for c in columnas))
+        self.assertTrue(any(c[0].startswith("Restricción") for c in columnas))                  # vértices + holgura o exceso
 
     def test_minimizacion_con_m(self):
         at = _solve_gran_m(_example_app("min_dieta"))
