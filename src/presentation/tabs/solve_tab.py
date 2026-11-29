@@ -42,7 +42,7 @@ from presentation.components.plot_view import (
     build_vertices_rows,
     hidden_vertices_count,
 )
-from presentation.components.solution_view import build_slack_rows
+from presentation.components.solution_view import build_slack_rows, build_solution_rows
 from presentation.components.tableau_view import legend_html, render_tableau_html
 from utils.formatting import FRACTION_MODE, format_number, subscript
 
@@ -276,45 +276,26 @@ def _render_status_banner(solution: Solution) -> None:
 # Resultados compartidos (Gráfico y Gran M)
 # =========================================
 
-# st.metric recorta el valor con "…" (white-space: nowrap + text-overflow:
-# ellipsis). Dentro de esta tarjeta se permite el salto de línea; tipografía,
-# tamaños y layout quedan exactamente igual.
-_METRIC_CSS = """
-<style>
-.st-key-result_card [data-testid="stElementContainer"]:has(style){display:none;}
-.st-key-result_card [data-testid="stMetricValue"],
-.st-key-result_card [data-testid="stMetricValue"] > div{
-  white-space:normal !important;
-  overflow:visible !important;
-  text-overflow:clip !important;
-  overflow-wrap:anywhere;
-  line-height:1.25;
-}
-</style>
-"""
-
-
-def _format_values(values, number_format: str) -> str:
-    parts = []
-    for name, value in values:
-        shown = f"x{subscript(int(name[1:]))}" if name[1:].isdigit() else name
-        parts.append(f"{shown} = {format_number(value, number_format)}")
-    return ", ".join(parts)
-
 
 def _render_optimal_values(solution: Solution, number_format: str) -> None:
-    """Estado, Z* y el/los vértice(s) óptimo(s). Con dos extremos se informa el segmento."""
     with st.container(border=True, key="result_card"):
-        st.markdown(_METRIC_CSS, unsafe_allow_html=True)
-        columns = st.columns(3)
-        columns[0].metric("Estado", solution.status.value)
+        cols = st.columns(2)
+        cols[0].metric("Estado", solution.status.value)
         if solution.optimal_value is not None:
-            columns[1].metric("Z*", format_number(solution.optimal_value, number_format))
-        columns[2].metric("Solución", _format_values(solution.values, number_format))
+            cols[1].metric("Z*", format_number(solution.optimal_value, number_format))
+        st.dataframe(
+            build_solution_rows(solution.values, number_format),
+            hide_index=True,
+            width="stretch",
+        )
         if solution.alt_values:
-            # values = primer óptimo; alt_values = el del pivote extra. El orden no es semántico.
+            st.markdown("**Segundo vértice óptimo:**")
+            st.dataframe(
+                build_solution_rows(solution.alt_values, number_format),
+                hide_index=True,
+                width="stretch",
+            )
             st.info(
-                f"Otro vértice óptimo: {_format_values(solution.alt_values, number_format)}. "
                 "Hay infinitos óptimos sobre el segmento que los une: "
                 "x = λA + (1−λ)B, con 0 ≤ λ ≤ 1.",
                 icon=":material/join:",

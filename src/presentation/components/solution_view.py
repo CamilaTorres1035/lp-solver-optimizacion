@@ -12,7 +12,7 @@ from typing import Dict, List
 from domain.model.enums import Relation
 from domain.model.lp_model import LPModel
 from domain.solver.solution import Solution
-from utils.formatting import FRACTION_MODE, format_constraint, format_number
+from utils.formatting import FRACTION_MODE, format_constraint, format_number, subscript
 
 _KIND = {
     Relation.LESS_EQUAL: "Holgura",
@@ -37,3 +37,16 @@ def build_slack_rows(
         }
         for constraint, slack in zip(model.constraints, solution.slacks)
     ]
+
+def build_solution_rows(
+    values, number_format: str = FRACTION_MODE
+) -> List[Dict[str, str]]:
+    """Filas de la tabla de solución: Variable y Valor."""
+    rows = []
+    for name, value in values:
+        shown = f"x{subscript(int(name[1:]))}" if len(name) > 1 and name[1:].isdigit() else name
+        rows.append({
+            "Variable": shown,
+            "Valor": format_number(value, number_format),
+        })
+    return rows

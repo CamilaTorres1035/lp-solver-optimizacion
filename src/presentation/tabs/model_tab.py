@@ -39,6 +39,12 @@ def _example_label(key: str) -> str:
     else: group = "Rúbrica"
     return f"{group} · {get_example(key).name}"
 
+def chunk_indices(n: int, size: int = 6) -> list:
+    """Índices en bloques de `size`. chunk_indices(20) -> [range(0,6), range(6,12), range(12,18), range(18,20)]
+        Facilita la separación de variables en bloques de 6 por linea al tener modelos más grandes
+    """
+    return [range(i, min(i + size, n)) for i in range(0, n, size)]
+
 def _format_number_text(text: str) -> str:
     """
     Formatea un texto numérico según el formato global (Fracción/Decimal)
@@ -191,19 +197,19 @@ def render_model_tab() -> None:
             _invalidate_results()
 
         st.caption("Coeficientes de cada variable en Z")
-        # Una columna por variable: la fila de coeficientes queda alineada como en la ecuación escrita
-        objective_columns = st.columns(form["n_variables"])
         new_objective = []
 
-        for index, column in enumerate(objective_columns):
-            with column:
-                value = st.text_input(
-                    f"x{subscript(index + 1)}",
-                    value=form["objective"][index],
-                    key=f"obj_{version}_{index}",
-                    placeholder="0",
-                )
-                new_objective.append(value)
+        for chunk in chunk_indices(form["n_variables"]):
+            cols = st.columns(len(chunk))
+            for col, index in zip(cols, chunk):
+                with col:
+                    value = st.text_input(
+                        f"x{subscript(index + 1)}",
+                        value=form["objective"][index],
+                        key=f"obj_{version}_{index}",
+                        placeholder="0",
+                    )
+                    new_objective.append(value)
 
         if new_objective != form["objective"]:
             form["objective"] = new_objective
@@ -331,27 +337,27 @@ def _render_constraint_card(idx: int, row: dict, n_variables: int, version: int)
                 _invalidate_results()
                 st.rerun()
         
-        # Inputs de la restricción: n coeficientes + relación + lado derecho, todos en una sola fila (por eso n_variables + 2 columnas).
-        input_cols = st.columns(n_variables + 2)
-        
-        for i in range(n_variables):
-            with input_cols[i]:
-                st.text_input(
-                    f"x{subscript(i + 1)}",
-                    value=row.get(f"x{i + 1}", "0"),
-                    key=f"c_{version}_{idx}_{i}",
-                    placeholder="0",
-                )
-        
-        with input_cols[-2]:
+        # Inputs de la restricción: n coeficientes + relación + lado derecho
+        for chunk in chunk_indices(n_variables):
+            cols = st.columns(len(chunk))
+            for col, i in zip(cols, chunk):
+                with col:
+                    st.text_input(
+                        f"x{subscript(i + 1)}",
+                        value=row.get(f"x{i + 1}", "0"),
+                        key=f"c_{version}_{idx}_{i}",
+                        placeholder="0",
+                    )
+        # Relación y lado derecho en una fila
+        rel_rhs_cols = st.columns(2)
+        with rel_rhs_cols[0]:
             st.selectbox(
                 "Relación",
                 options=["<=", ">=", "="],
                 index=["<=", ">=", "="].index(row.get("rel", "<=")),
                 key=f"rel_{version}_{idx}",
             )
-        
-        with input_cols[-1]:
+        with rel_rhs_cols[1]:
             st.text_input(
                 "Lado derecho",
                 value=row.get("rhs", "0"),

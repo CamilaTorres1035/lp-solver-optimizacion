@@ -15,6 +15,8 @@ from domain.solver.linalg import (
     identity_matrix,
 )
 from domain.solver.symbolic import ValorM
+from domain.solver.big_m_simplex import BigMSimplexSolver
+from utils.examples import generate_large_example
 
 
 def F(n, d=None) -> Fraction:
@@ -108,6 +110,18 @@ class TestPerformance(unittest.TestCase):
         print(f"\n10,000 operaciones ValorM: {elapsed:.4f}s")
         self.assertLess(elapsed, 1.0,
                         f"ValorM overhead: {elapsed:.4f}s (límite 1s)")
+    
+    def test_20x20_gran_m_solve_performance(self):
+        """BigMSimplexSolver.solve completo en un modelo 20x20 debe tomar < 2 s."""
+        ex = generate_large_example(20, 20, 42)
+        model = ex.to_model()
+        solver = BigMSimplexSolver()
+        start = time.perf_counter()
+        s = solver.solve(model)
+        elapsed = time.perf_counter() - start
+        print(f"\nGran M solve 20x20: {elapsed:.4f}s")
+        self.assertLess(elapsed, 2.0, f"Gran M 20x20 tomó {elapsed:.4f}s (límite 2s)")
+        self.assertIsNotNone(s.status)
 
 
 if __name__ == "__main__":
