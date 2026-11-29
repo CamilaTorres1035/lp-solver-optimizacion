@@ -64,6 +64,21 @@ class TestTableauHtml(unittest.TestCase):
             self.assertIn(text, legend)
 
 
+class TestColumnasFijas(unittest.TestCase):
+    def test_veinte_por_veinte(self):
+        """Decisión 14: Ec # y VB fijas en un tableau de 20×20, con resaltado y sin excepción."""
+        _, s = _solve("grande_20x20")
+        step = next(st for st in s.steps if st.pivot is not None)
+        html = render_tableau_html(build_tableau_view(step))
+        n_rows = len(step.tableau)
+        self.assertEqual(len(re.findall(r"<th[ >]", html)), len(step.column_labels) + 3)   # + Ec #, VB y Razón
+        cells = lambda cls: len(re.findall(rf'class="[^"]*\b{cls}\b', html))
+        self.assertEqual(cells("lp-s0"), n_rows + 1)                     # cada fila + encabezado
+        self.assertEqual(cells("lp-s1"), n_rows + 1)
+        self.assertIn("position: sticky", html)
+        self.assertEqual(cells("lp-pivot"), 1)
+
+
 class TestSolucionFinal(unittest.TestCase):
     def test_wyndor_holguras(self):
         model, s = _solve("wyndor")

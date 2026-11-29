@@ -13,7 +13,7 @@ el formulario sigue este ciclo en CADA ejecución:
 - `form_version`: Streamlit recuerda el valor de un widget por su `key`; el argumento `value=` solo se usa la PRIMERA vez que esa key aparece. Cuando cambia el número de variables hay que reconstruir todos los campos con valores nuevos, así que todas las keys incluyen `form_version`. Al incrementarlo, Streamlit trata los widgets como nuevos y respeta los valores del borrador
 
 Estructura del archivo
-- Helpers de formato          : convierten texto a vista previa legible
+- Helpers de formato          : convierten texto a vista previa en LaTeX
 - Render principal            : render_model_tab(), la función pública
 - Render de restricciones     : una "tarjeta" por restricción
 - Helpers de estado           : inicializar, redimensionar, confirmar, invalidar
@@ -23,7 +23,7 @@ import streamlit as st
 from application.use_cases.invalidate_results import invalidate_results
 from application.use_cases.validate_model import parse_fraction, validate_model
 from utils.examples import LARGE_EXAMPLES, PUBLIC_EXAMPLES, get_example, list_all_examples
-from utils.formatting import FRACTION_MODE, format_number, subscript
+from utils.formatting import FRACTION_MODE, latex_constraint, latex_objective, subscript
 
 # Helpers de formato
 # ==================
@@ -45,60 +45,41 @@ def chunk_indices(n: int, size: int = 6) -> list:
     """
     return [range(i, min(i + size, n)) for i in range(0, n, size)]
 
-def _format_number_text(text: str) -> str:
+def _parse_or_none(text: str):
     """
-    Formatea un texto numérico según el formato global (Fracción/Decimal)
-    Si el texto está vacío o es inválido, devuelve "?"
-
-    El texto se interpreta con el MISMO parser que valida el modelo
-    (parse_fraction), así la vista previa y la validación nunca discrepan:
+    Convierte el texto de un campo a Fraction con el MISMO parser que valida el
+    modelo (parse_fraction), así la vista previa y la validación nunca discrepan:
     acepta coma o punto decimal ("1,5" y "1.5") y fracciones ("3/2").
-    Solo afecta a la VISTA PREVIA: el valor guardado en el borrador sigue
-    siendo el texto original del usuario
+    Devuelve None si está vacío o es inválido (la vista previa muestra "?").
+    Solo afecta a la VISTA PREVIA: el borrador sigue guardando el texto original.
     """
     try:
-        value = parse_fraction(text)
+        return parse_fraction(text)
     except ValueError:
-        return "?"
-    return format_number(value, st.session_state.get("number_format", FRACTION_MODE))
+        return None
 
 
-def _format_objective_equation(sense: str, objective: list[str]) -> str:
+def _number_format() -> str:
+    return st.session_state.get("number_format", FRACTION_MODE)
+
+
+def _latex_objective_preview(sense: str, objective: list[str]) -> str:
     """
-    Formatea la función objetivo como ecuación escrita
-    Ejemplo: "Max Z = 3·x₁ + 5·x₂"
-    Respeta el formato global (Fracción/Decimal)
+    Función objetivo en LaTeX (decisión 12): '\\text{Max } Z = 3x_{1} + 5x_{2}'.
+    Sin términos en cero ni coeficientes 1, y respeta Fracción/Decimal.
     """
-    terms = []
-    for i, coef in enumerate(objective):
-        coef_formatted = _format_number_text(coef)
-        var_name = f"x{subscript(i + 1)}"
-        terms.append(f"{coef_formatted}·{var_name}")
-    
-    equation = " + ".join(terms)
-    sense_symbol = "Max" if sense == "max" else "Min"
-    return f"{sense_symbol} Z = {equation}"
+    return latex_objective(sense, [_parse_or_none(c) for c in objective], _number_format())
 
 
-def _format_constraint(row: dict, n_variables: int) -> str:
+def _latex_constraint_preview(row: dict, n_variables: int) -> str:
     """
-    Formatea una restricción como ecuación escrita
-    Ejemplo: "1·x₁ + 0·x₂ ≤ 4"
-    Respeta el formato global (Fracción/Decimal)
-
-    `row` usa las claves "x1".."xN" (coeficientes), "rel" y "rhs"
+    Restricción en LaTeX: 'x_{1} + 2x_{2} \\le 4' (antes '1·x₁ + 0·x₂ ≤ 4').
+    `row` usa las claves "x1".."xN" (coeficientes), "rel" y "rhs".
     """
-    terms = []
-    for i in range(n_variables):
-        coef = _format_number_text(row.get(f"x{i + 1}", ""))
-        var_name = f"x{subscript(i + 1)}"
-        terms.append(f"{coef}·{var_name}")
-    
-    relation = row.get("rel", "<=")
-    rhs = _format_number_text(row.get("rhs", ""))
-    
-    equation = " + ".join(terms)
-    return f"{equation} {relation} {rhs}"
+    coefficients = [_parse_or_none(row.get(f"x{i + 1}", "")) for i in range(n_variables)]
+    return latex_constraint(
+        coefficients, row.get("rel", "<="), _parse_or_none(row.get("rhs", "")), _number_format()
+    )
 
 # Nueva función try_build_model compatible con HU-02
 def _try_build_model(form: dict) -> tuple[bool, str, list[str]]:
@@ -217,8 +198,8 @@ def render_model_tab() -> None:
 
         # VISTA PREVIA DE LA ECUACIÓN
         # Se calcula con el borrador ya actualizado, por eso refleja lo que el usuario acaba de escribir en la misma ejecución
-        objective_equation = _format_objective_equation(form["sense"], form["objective"])
-        st.info(f"**{objective_equation}**", icon=":material/functions:")
+        st.info(f"${_latex_objective_preview(form['sense'], form['objective'])}$",
+                icon=":material/functions:")
 
     # Restricciones (tarjetas)
     header_left, header_right = st.columns([3, 1], vertical_alignment="bottom")
@@ -326,9 +307,8 @@ def _render_constraint_card(idx: int, row: dict, n_variables: int, version: int)
             st.markdown(f"**R{idx + 1}**")
         
         with header_cols[1]:
-            # Vista previa escrita en tamaño LEGIBLE (markdown normal, no caption)
-            preview = _format_constraint(row, n_variables)
-            st.markdown(f"`{preview}`")
+            # Vista previa en LaTeX (decisión 12), en tamaño legible
+            st.markdown(f"${_latex_constraint_preview(row, n_variables)}$")
         
         with header_cols[2]:
             if st.button("", icon=":material/delete:", key=f"del_{version}_{idx}", help="Eliminar esta restricción", use_container_width=True):

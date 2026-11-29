@@ -12,7 +12,7 @@ from typing import Dict, List
 from domain.model.enums import Relation
 from domain.model.lp_model import LPModel
 from domain.solver.solution import Solution
-from utils.formatting import FRACTION_MODE, format_constraint, format_number, subscript
+from utils.formatting import FRACTION_MODE, format_constraint, format_number, latex_number, latex_var, subscript
 
 _KIND = {
     Relation.LESS_EQUAL: "Holgura",
@@ -50,3 +50,18 @@ def build_solution_rows(
             "Valor": format_number(value, number_format),
         })
     return rows
+
+
+# Con más de 6 variables el vector solución va en tabla; con 6 o menos, en LaTeX dentro de la tarjeta (HU-15, decisión 14)
+TABLE_THRESHOLD = 6
+
+
+def uses_table(values) -> bool:
+    return len(values) > TABLE_THRESHOLD
+
+
+def latex_solution_vector(values, number_format: str = FRACTION_MODE) -> str:
+    """'$x_{1} = 2$, $x_{2} = 6$': una fórmula por variable para que el texto pueda saltar de línea y nunca se corte"""
+    return ", ".join(
+        f"${latex_var(name)} = {latex_number(value, number_format)}$" for name, value in values
+    )

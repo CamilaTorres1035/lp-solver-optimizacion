@@ -86,7 +86,8 @@ python -m unittest tests.test_performance -v
 ├── src/
 │   ├── application/         # Casos de uso, sin Streamlit
 │   │   ├── use_cases/       # validate_model, solve_lp, invalidate_results
-│   │   └── step_navigation.py # índice de iteración (HU-08) y qué resaltar (HU-09)
+│   │   ├── step_navigation.py # índice de iteración (HU-08) y qué resaltar (HU-09)
+│   │   └── step_description.py # justificación y forma estándar en viñetas LaTeX (decisión 13)
 │   ├── domain/              # Lógica pura, sin dependencias externas
 │   │   ├── model/           # LPModel, Constraint, enums
 │   │   ├── sensitivity/     # SensitivityAnalyzer (HU-11/12)

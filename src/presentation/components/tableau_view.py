@@ -23,18 +23,28 @@ COLUMN_COLOR = "rgba(220, 38, 38, 0.30)"      # rojo; más opaco que el azul par
 ROW_COLOR = "rgba(37, 99, 235, 0.16)"         # azul
 ELEMENT_COLOR = "#FDE047"                     # amarillo
 MIN_RATIO_BORDER = "#1D4ED8"
+# Columnas fijas (Ec #, VB): la tabla usa border-collapse: separate, porque con "collapse" los bordes no se mueven con las celdas fijas y dejan rendijas por donde se ven los números de abajo. Además necesitan fondo OPACO para tapar lo que pasa por debajo al desplazarse. ROW_SOLID es ROW_COLOR mezclado con blanco
+FIRST_COL_WIDTH = "3.6rem"
+ROW_SOLID = "#DCE6FC"
 
 _CSS = f"""
 <style>
 .lp-tableau-wrap {{ overflow-x: auto; margin: 0.25rem 0 0.5rem 0; }}
-.lp-tableau {{ border-collapse: collapse; font-variant-numeric: tabular-nums;
-  font-size: 0.92rem; white-space: nowrap; }}
-.lp-tableau th, .lp-tableau td {{ border: 1px solid #F3D1E4; padding: 0.3rem 0.6rem;
-  text-align: center; }}
+.lp-tableau {{ border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums;
+  font-size: 0.92rem; white-space: nowrap; border-top: 1px solid #F3D1E4;
+  border-left: 1px solid #F3D1E4; }}
+.lp-tableau th, .lp-tableau td {{ border: 0; border-right: 1px solid #F3D1E4;
+  border-bottom: 1px solid #F3D1E4; padding: 0.3rem 0.6rem; text-align: center; }}
 .lp-tableau th {{ background: #FCEEF5; font-weight: 600; }}
 .lp-tableau tbody tr:first-child td {{ border-bottom: 2px solid #B83280; }}
 .lp-tableau .lp-label {{ font-weight: 600; }}
 .lp-tableau .lp-rhs {{ border-left: 2px solid #B83280; }}
+.lp-tableau .lp-s0, .lp-tableau .lp-s1 {{ position: sticky; z-index: 2; background: #FFFFFF; }}
+.lp-tableau .lp-s0 {{ left: 0; width: {FIRST_COL_WIDTH}; min-width: {FIRST_COL_WIDTH};
+  max-width: {FIRST_COL_WIDTH}; box-sizing: border-box; }}
+.lp-tableau .lp-s1 {{ left: {FIRST_COL_WIDTH}; border-right: 2px solid #B83280; }}
+.lp-tableau th.lp-s0, .lp-tableau th.lp-s1 {{ background: #FCEEF5; z-index: 3; }}
+.lp-tableau .lp-s0.lp-row, .lp-tableau .lp-s1.lp-row {{ background: {ROW_SOLID}; }}
 .lp-tableau .lp-col {{ background: {COLUMN_COLOR}; }}
 .lp-tableau .lp-row {{ background: {ROW_COLOR}; }}
 .lp-tableau .lp-pivot {{ background: {ELEMENT_COLOR}; font-weight: 700;
@@ -91,16 +101,22 @@ def render_tableau_html(view: TableauView) -> str:
     n = len(view.header)
     rhs_index = n - 2   # la penúltima columna es "Lado derecho"; la última, "Razón"
 
+    # Ec # y VB quedan fijas al desplazarse horizontalmente (decisión 14): modelos de hasta 65 columnas
+    sticky = {0: "lp-s0", 1: "lp-s1"}
+
     def extra(j: int) -> tuple:
-        if j in (0, 1):
-            return ("lp-label",)
+        if j in sticky:
+            return ("lp-label", sticky[j])
         if j == rhs_index:
             return ("lp-rhs",)
         return ()
 
-    head = "".join(
-        _cell("th", c, ("lp-rhs",) if j == rhs_index else ()) for j, c in enumerate(view.header)
-    )
+    def head_extra(j: int) -> tuple:
+        if j in sticky:
+            return (sticky[j],)
+        return ("lp-rhs",) if j == rhs_index else ()
+
+    head = "".join(_cell("th", c, head_extra(j)) for j, c in enumerate(view.header))
     body = "".join(
         "<tr>" + "".join(_cell("td", c, extra(j)) for j, c in enumerate(row)) + "</tr>"
         for row in view.rows
