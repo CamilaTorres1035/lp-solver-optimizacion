@@ -41,6 +41,8 @@ from application.use_cases.invalidate_results import (
 # Pestañas
 from presentation.tabs.model_tab import render_model_tab  # HU-01
 from presentation.tabs.solve_tab import render_solve_tab  # HU-04
+from presentation.tabs.sensitivity_tab import render_sensitivity_tab
+from presentation.tabs.export_tab import render_export_tab
 
 # 2. Configuración de la página
 #    set_page_config debe ser la PRIMERA llamada de Streamlit del script
@@ -117,17 +119,11 @@ with tab2:
 
 # tab3: análisis de sensibilidad (pendiente)
 with tab3:
-    st.header("Sensibilidad")
-    if not st.session_state.solutions:
-        st.caption("Resuelve el modelo para poder analizar su sensibilidad.")
-    st.info("Disponible cuando se implementen HU-11 y HU-12.", icon=":material/construction:")
+    render_sensitivity_tab()
 
 # tab4: exportación de resultados (pendiente)
 with tab4:
-    st.header("Exportar")
-    if not st.session_state.solutions:
-        st.caption("Resuelve el modelo para poder exportar los resultados.")
-    st.info("Disponible cuando se implementen HU-13 y HU-14.", icon=":material/construction:")
+    render_export_tab()
 
 # --- Panel de estado (se escribe al final, ver `status_slot`) ---
 with status_slot:

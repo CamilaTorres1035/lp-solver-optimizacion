@@ -6,7 +6,6 @@ from .big_m_simplex import BigMSimplexSolver
 class SolverMethod(Enum):
     GRAFICO = "grafico"
     GRAN_M = "gran_m"
-    REVISADO = "revisado"
     
 class SolverFactory:
     @staticmethod
@@ -15,7 +14,4 @@ class SolverFactory:
             return GraphicalSolver()
         elif method == SolverMethod.GRAN_M:
             return BigMSimplexSolver()
-        elif method == SolverMethod.REVISADO:
-            # return RevisedSimplexSolver()
-            raise NotImplementedError("Revisado en desarrollo")
         raise ValueError(f"Método desconocido: {method}")

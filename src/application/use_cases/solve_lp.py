@@ -5,7 +5,7 @@ Depende del Protocol `Solver` a través de la fábrica (DIP): no conoce solvers 
 
 Errores que deja pasar a la capa de presentación:
 - ValueError: el método no aplica al modelo (gráfico con n ≠ 2).
-- NotImplementedError: el método aún no está implementado (Gran M, Revisado).
+- NotImplementedError: el método aún no está implementado
 """
 from domain.model.lp_model import LPModel
 from domain.solver.solution import Solution

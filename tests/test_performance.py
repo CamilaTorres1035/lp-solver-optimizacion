@@ -68,31 +68,6 @@ class TestPerformance(unittest.TestCase):
         self.assertLess(elapsed, 10.0,
                         f"200 pivoteos en 21×42 tomó {elapsed:.4f}s (límite 10s)")
 
-    def test_20x20_revised_simplex_performance(self):
-        """
-        200 iteraciones de pivoteo sobre una base 20×20 (Revisado).
-        """
-        n = 20
-        iterations = 200
-
-        rng = random.Random(SEED)
-        initial = [
-            [F(rng.randint(1, 10)) for _ in range(n)]
-            for _ in range(n)
-        ]
-        current_matrix = tuple(tuple(row) for row in initial)
-
-        start = time.perf_counter()
-        for i in range(iterations):
-            pivot_col = i % n
-            pivot_row = _nonzero_row(current_matrix, i % n, pivot_col, 0)
-            current_matrix = pivot_matrix(current_matrix, pivot_row, pivot_col)
-        elapsed = time.perf_counter() - start
-
-        print(f"\n200 iteraciones Revisado en matriz {n}x{n}: {elapsed:.4f}s")
-        self.assertLess(elapsed, 10.0,
-                        f"Revisado 20×20 tomó {elapsed:.4f}s (límite 10s)")
-
     def test_20x20_matrix_inversion_performance(self):
         """
         Invertir una matriz 20×20 debe ser rápido (el Revisado lo hace
