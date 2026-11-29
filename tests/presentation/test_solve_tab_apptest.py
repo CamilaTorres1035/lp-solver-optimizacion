@@ -62,6 +62,11 @@ def _columnas(at):
     """Nombres de columna de cada st.dataframe visible (AppTest los expone como pandas)."""
     return [tuple(df.value.columns) for df in at.dataframe]
 
+
+def _columnas_tabla(at):
+    """Nombres de columna de cada st.table visible (holgura o exceso)."""
+    return [tuple(t.value.columns) for t in at.table]
+
 class TestNavegacion(unittest.TestCase):
     def setUp(self):
         patcher = mock.patch.object(solve_tab, "solve_lp", wraps=solve_tab.solve_lp)
@@ -108,11 +113,10 @@ class TestNavegacion(unittest.TestCase):
         self.assertEqual(len(self.at.get("html")), 0)
         self.assertEqual(len(self.at.slider), 0)
         self.assertFalse(any(v.startswith("**Iteración") for v in _markdown(self.at)))
-        # Solución final en tabla (Variable, Valor) + holgura o exceso; sin tableau
-        self.assertEqual(len(self.at.dataframe), 2)
-        columnas = _columnas(self.at)
-        self.assertIn(("Variable", "Valor"), columnas)
-        self.assertTrue(any(c[0].startswith("Restricción") for c in columnas))
+        # Solución final: con 2 variables el vector va en LaTeX (no tabla) + holgura o exceso en st.table; sin tableau
+        self.assertEqual(len(self.at.dataframe), 0)
+        self.assertIn("$x_{1} = 2$, $x_{2} = 6$", _markdown(self.at))
+        self.assertEqual(_columnas_tabla(self.at), [("Restricción", "Expresión", "Tipo", "Valor")])
         self.assertEqual(self.spy.call_count, 1)
 
         # Al volver, se conserva la iteración que se estaba viendo
@@ -153,12 +157,27 @@ class TestCasosBorde(unittest.TestCase):
         next(b for b in at.button if b.label == "Resolver").click().run()
         self.assertEqual(len(at.exception), 0)
         self.assertEqual(len([r for r in at.radio if r.key == "solve_mode"]), 0)
-        # Solución final en tabla + vértices + holgura o exceso
-        self.assertEqual(len(at.dataframe), 3)
-        columnas = _columnas(at)
-        self.assertIn(("Variable", "Valor"), columnas)
-        self.assertTrue(any("Vértice" in c for c in columnas))
-        self.assertTrue(any(c[0].startswith("Restricción") for c in columnas))                  # vértices + holgura o exceso
+        # Vértices en st.dataframe; vector en LaTeX (2 variables); holgura o exceso en st.table
+        self.assertEqual(len(at.dataframe), 1)
+        self.assertTrue(any("Vértice" in c for c in _columnas(at)))
+        self.assertIn("$x_{1} = 2$, $x_{2} = 6$", _markdown(at))
+        self.assertEqual(len(at.table), 1)
+        expresiones = list(at.table[0].value["Expresión"])
+        self.assertEqual(expresiones[0], "x₁ ≤ 4")                # sin '0·x₂' ni '1·x₁'
+
+    def test_justificacion_en_vinetas(self):
+        at = _solve_gran_m(_example_app("wyndor"))
+        texto = " ".join(i.value for i in at.info)
+        self.assertIn("**Entra $x_{2}$**", texto)
+        self.assertIn(r"$\frac{12}{2} = 6$ ← **mínima**", texto)
+        self.assertTrue(any("$x_{1} + S_{1} = 4$" in m for m in _markdown(at)))   # forma estándar
+
+    def test_modelo_grande_tabla_y_expansor(self):
+        at = _solve_gran_m(_example_app("grande_20x20"))
+        self.assertEqual(len(at.exception), 0)
+        self.assertTrue(any("20 ecuaciones" in e.label for e in at.expander))
+        if at.session_state["solutions"][SolverMethod.GRAN_M].status.value == "Óptima":
+            self.assertIn(("Variable", "Valor"), _columnas(at))      # n = 20 > 6: tabla
 
     def test_minimizacion_con_m(self):
         at = _solve_gran_m(_example_app("min_dieta"))

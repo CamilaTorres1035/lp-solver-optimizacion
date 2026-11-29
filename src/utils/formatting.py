@@ -73,16 +73,23 @@ def format_point(point: Tuple[Fraction, Fraction], mode: str = FRACTION_MODE) ->
 def format_linear_expression(
     coefficients: Sequence[Fraction], mode: str = FRACTION_MODE
 ) -> str:
-    """'3·x₁ + 5·x₂'; los coeficientes negativos se escriben con ' − '."""
+    """
+    'x₁ + 5·x₂'; negativos con ' − '. Se omiten los coeficientes 0 y el 1
+    (decisión 12: sin '0·x' ni '1·x'). Si todos son 0, devuelve '0'.
+    """
     pieces = []
     for index, coefficient in enumerate(coefficients, start=1):
-        magnitude = format_number(abs(Fraction(coefficient)), mode)
-        term = f"{magnitude}·x{subscript(index)}"
+        coefficient = Fraction(coefficient)
+        if coefficient == 0:
+            continue
+        magnitude = abs(coefficient)
+        variable = f"x{subscript(index)}"
+        term = variable if magnitude == 1 else f"{format_number(magnitude, mode)}·{variable}"
         if not pieces:
             pieces.append(f"−{term}" if coefficient < 0 else term)
         else:
             pieces.append(f"{'−' if coefficient < 0 else '+'} {term}")
-    return " ".join(pieces)
+    return " ".join(pieces) if pieces else "0"
 
 
 _RELATION_SYMBOL = {"<=": "≤", ">=": "≥", "=": "="}
@@ -97,3 +104,127 @@ def format_constraint(
     """'3·x₁ + 2·x₂ ≤ 18'. `relation_value` es `Relation.<X>.value`."""
     symbol = _RELATION_SYMBOL.get(relation_value, relation_value)
     return f"{format_linear_expression(coefficients, mode)} {symbol} {format_number(rhs, mode)}"
+
+
+# LaTeX (decisión 12)
+# ===================
+# Funciones puras: reciben números ya convertidos (Fraction / ValorM), nunca el
+# texto que escribió el usuario, así que no hay nada que escapar. Se muestran
+# con st.latex o con $...$ dentro de st.markdown / st.info (KaTeX). Las celdas
+# del tableau, Plotly y st.dataframe siguen en texto plano.
+
+_LATEX_RELATION = {
+    "<=": r"\le", ">=": r"\ge", "=": "=",
+    "≤": r"\le", "≥": r"\ge",
+}
+MAX_INLINE_TERMS = 8   # con más términos la expresión se parte en líneas
+TERMS_PER_LINE = 6
+UNKNOWN = r"\text{?}"   # coeficiente que aún no es un número válido (vista previa)
+
+
+def latex_number(value, mode: str = FRACTION_MODE) -> str:
+    """3/2 -> '\\frac{3}{2}', -3/2 -> '-\\frac{3}{2}', 4 -> '4'. Decimal: '1.5'."""
+    value = Fraction(value)
+    if mode == DECIMAL_MODE or value.denominator == 1:
+        return format_number(value, mode)
+    sign = "-" if value < 0 else ""
+    return rf"{sign}\frac{{{abs(value.numerator)}}}{{{value.denominator}}}"
+
+
+def latex_value(value, mode: str = FRACTION_MODE) -> str:
+    """Como latex_number, pero acepta ValorM con la M primero: '-\\frac{11}{10}M + \\frac{2}{5}'."""
+    if not isinstance(value, ValorM):
+        return latex_number(value, mode)
+    a, b = value.constant, value.m_coeff
+    if b == 0:
+        return latex_number(a, mode)
+    magnitude = abs(b)
+    m_term = "M" if magnitude == 1 else f"{latex_number(magnitude, mode)}M"
+    if b < 0:
+        m_term = "-" + m_term
+    if a == 0:
+        return m_term
+    sign = "+" if a > 0 else "-"
+    return f"{m_term} {sign} {latex_number(abs(a), mode)}"
+
+
+def latex_var(name: str) -> str:
+    """'x12' -> 'x_{12}', 'S3' -> 'S_{3}', 'Z' -> 'Z'. Siempre con llaves (x_12 se rompería)."""
+    letters = name.rstrip("0123456789")
+    digits = name[len(letters):]
+    return f"{letters}_{{{digits}}}" if letters and digits else name
+
+
+def _is_negative(value) -> bool:
+    if isinstance(value, ValorM):
+        return value < ValorM(0)
+    return Fraction(value) < 0
+
+
+def _latex_terms(coefficients, names, mode: str) -> list:
+    """
+    Términos con su signo: ['3x_{1}', '- x_{2}', '+ MR_{2}', ...].
+    Omite los 0 y el coeficiente ±1. Un ValorM con M y parte numérica va entre
+    paréntesis. None = coeficiente desconocido (texto inválido en la vista previa).
+    """
+    terms = []
+    for coefficient, name in zip(coefficients, names):
+        var = latex_var(name)
+        if coefficient is None:
+            body, negative = f"{UNKNOWN}{var}", False
+        else:
+            if isinstance(coefficient, ValorM) and coefficient.m_coeff == 0:
+                coefficient = coefficient.constant
+            if coefficient == 0:
+                continue
+            mixed = isinstance(coefficient, ValorM) and coefficient.constant != 0
+            if mixed:
+                body, negative = rf"\left({latex_value(coefficient, mode)}\right){var}", False
+            else:
+                negative = _is_negative(coefficient)
+                magnitude = -coefficient if negative else coefficient
+                text = latex_value(magnitude, mode)
+                body = var if text == "1" else f"{text}{var}"
+        if not terms:
+            terms.append(f"-{body}" if negative else body)
+        else:
+            terms.append(f"{'-' if negative else '+'} {body}")
+    return terms
+
+
+def _join_terms(terms: list, tail: str = "") -> str:
+    """Une los términos; con más de MAX_INLINE_TERMS los parte en líneas de TERMS_PER_LINE con aligned."""
+    if not terms:
+        terms = ["0"]
+    if len(terms) <= MAX_INLINE_TERMS:
+        return " ".join(terms) + tail
+    lines = [
+        " ".join(terms[i:i + TERMS_PER_LINE]) for i in range(0, len(terms), TERMS_PER_LINE)
+    ]
+    body = r" \\ &".join(lines)
+    return rf"\begin{{aligned}} &{body}{tail} \end{{aligned}}"
+
+
+def _default_names(n: int) -> list:
+    return [f"x{i}" for i in range(1, n + 1)]
+
+
+def latex_linear_expression(coefficients, mode: str = FRACTION_MODE, names=None) -> str:
+    """'3x_{1} - x_{2} + \\frac{1}{2}x_{4}'. `names` por defecto: x1..xn."""
+    names = names or _default_names(len(coefficients))
+    return _join_terms(_latex_terms(coefficients, names, mode))
+
+
+def latex_constraint(coefficients, relation: str, rhs, mode: str = FRACTION_MODE, names=None) -> str:
+    """'x_{1} + 2x_{2} \\le 4'. `relation`: '<=', '>=', '=' (o ≤, ≥). rhs None -> '?'."""
+    names = names or _default_names(len(coefficients))
+    symbol = _LATEX_RELATION.get(relation, relation)
+    right = UNKNOWN if rhs is None else latex_value(rhs, mode)
+    return _join_terms(_latex_terms(coefficients, names, mode), f" {symbol} {right}")
+
+
+def latex_objective(sense: str, coefficients, mode: str = FRACTION_MODE) -> str:
+    """'\\text{Max } Z = 3x_{1} + 5x_{2}'. `sense`: 'max' o 'min'."""
+    label = "Max" if str(sense).lower().startswith("max") else "Min"
+    terms = _latex_terms(coefficients, _default_names(len(coefficients)), mode)
+    return rf"\text{{{label} }} Z = " + _join_terms(terms)
