@@ -197,19 +197,19 @@ def render_model_tab() -> None:
             _invalidate_results()
 
         st.caption("Coeficientes de cada variable en Z")
-        # Una columna por variable: la fila de coeficientes queda alineada como en la ecuación escrita
-        objective_columns = st.columns(form["n_variables"])
         new_objective = []
 
-        for index, column in enumerate(objective_columns):
-            with column:
-                value = st.text_input(
-                    f"x{subscript(index + 1)}",
-                    value=form["objective"][index],
-                    key=f"obj_{version}_{index}",
-                    placeholder="0",
-                )
-                new_objective.append(value)
+        for chunk in chunk_indices(form["n_variables"]):
+            cols = st.columns(len(chunk))
+            for col, index in zip(cols, chunk):
+                with col:
+                    value = st.text_input(
+                        f"x{subscript(index + 1)}",
+                        value=form["objective"][index],
+                        key=f"obj_{version}_{index}",
+                        placeholder="0",
+                    )
+                    new_objective.append(value)
 
         if new_objective != form["objective"]:
             form["objective"] = new_objective
