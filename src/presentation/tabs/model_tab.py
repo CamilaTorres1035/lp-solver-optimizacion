@@ -22,19 +22,21 @@ import streamlit as st
 
 from application.use_cases.invalidate_results import invalidate_results
 from application.use_cases.validate_model import parse_fraction, validate_model
-from utils.examples import PUBLIC_EXAMPLES, get_example, list_all_examples
+from utils.examples import LARGE_EXAMPLES, PUBLIC_EXAMPLES, get_example, list_all_examples
 from utils.formatting import FRACTION_MODE, format_number, subscript
 
 # Helpers de formato
 # ==================
 
 _PUBLIC_KEYS = frozenset(example.key for example in PUBLIC_EXAMPLES)
+_LARGE_KEYS = frozenset(example.key for example in LARGE_EXAMPLES)
 
 def _example_label(key: str) -> str:
     """Etiqueta del selector con el grupo al que pertenece el ejemplo."""
-    if not key:
-        return "- Selecciona un ejemplo -"
-    group = "Clásicos" if key in _PUBLIC_KEYS else "Rúbrica"
+    if not key: return "- Selecciona un ejemplo -"
+    if key in _PUBLIC_KEYS: group = "Clásicos"
+    elif key in _LARGE_KEYS: group = "Grandes"
+    else: group = "Rúbrica"
     return f"{group} · {get_example(key).name}"
 
 def _format_number_text(text: str) -> str:
@@ -147,7 +149,7 @@ def render_model_tab() -> None:
             _invalidate_results() # Invalida cualquier modelo confirmado previo
             st.rerun()
     
-    st.divider
+    st.divider()
 
     # Tamaño del modelo
     st.subheader("Tamaño del modelo")

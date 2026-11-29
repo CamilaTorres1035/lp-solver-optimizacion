@@ -18,7 +18,15 @@ from ..model.enums import OptimizationSense, Relation
 from ..model.lp_model import LPModel
 from .linalg import pivot_matrix
 from .solution import BasisInfo, Solution, SolutionStatus
-from .step import PivotInfo, Step
+from .step import (
+    AugmentedEquation,
+    FlippedConstraint,
+    PivotInfo,
+    PivotReason,
+    RatioRow,
+    StandardForm,
+    Step,
+)
 from .symbolic import ValorM
 
 F = Fraction
@@ -128,6 +136,8 @@ class BigMSimplexSolver:
             row0[col] = M
         if art:
             notes.append(f"Fila 0 inicial: {_fmt_row(row0)}")
+        # Decisión 13: fila 0 ANTES de preparar
+        self._sf_row0_initial = tuple(row0)
         for i in art:
             row0 = [r0 - M * b for r0, b in zip(row0, body[i - 1])]
         if art:
@@ -149,6 +159,31 @@ class BigMSimplexSolver:
         self._flipped = tuple(r[3] for r in rows)
         self._notes = tuple(notes)
         self._flip_notes = tuple(flip_notes)
+        # Decisión 13: fila 0 DESPUÉS de preparar
+        self._sf_row0_prepared = tuple(row0) if art else None
+        self._sf_equations = []
+        self._sf_flipped = []
+        for i, c in enumerate(model.constraints, start=1):
+            coeffs_after, rel_after, rhs_after, flipped = rows[i - 1]
+            added = []
+            if rel_after == Relation.LESS_EQUAL:
+                added.append((f"S{i}", F(1)))
+            elif rel_after == Relation.GREAT_EQUAL:
+                added.append((f"S{i}", F(-1)))
+                added.append((f"R{i}", F(1)))
+            else:
+                added.append((f"R{i}", F(1)))
+            self._sf_equations.append(AugmentedEquation(index=i, coefficients=coeffs_after, added=tuple(added), rhs=rhs_after))
+            if flipped:
+                self._sf_flipped.append(FlippedConstraint(
+                    index=i,
+                    original_coefficients=c.coefficients,
+                    original_relation=c.relation.value,
+                    original_rhs=c.rhs,
+                    transformed_coefficients=coeffs_after,
+                    transformed_relation=rel_after.value,
+                    transformed_rhs=rhs_after,
+                ))
         self._steps: List[Step] = []
         # HU-10: ciclado
         self._bland = False
@@ -261,6 +296,56 @@ class BigMSimplexSolver:
         first = self._notes if not self._steps else ()
         all_notes = first + tuple(self._pending) + tuple(notes)
         self._pending = []
+
+        # Decisión 13: PivotReason
+        reason = None
+        entering_col = pivot.column if pivot is not None else entering
+        if entering_col is not None:
+            if pivot is not None:
+                _, tied_cols = self._entering_column()
+                if not tied_cols:
+                    # Pivote extra (óptimos múltiples): coeficiente 0, no negativo
+                    tied_cols = (pivot.column,)
+            else:
+                tied_cols = (entering_col,)
+
+            leaving = pivot.row if pivot is not None else None
+            tied_rows_list = self._tied_rows(ratios, leaving) if leaving is not None else ()
+
+            ratio_rows = tuple(
+                RatioRow(
+                    equation=i,
+                    rhs=self._tableau[i][-1],
+                    coefficient=self._tableau[i][entering_col],
+                    ratio=ratios[i - 1],
+                )
+                for i in range(1, m + 1)
+            )
+
+            reason = PivotReason(
+                entering_column=entering_col,
+                entering_coefficient=self._tableau[0][entering_col],
+                tied_columns=tied_cols,
+                bland=self._bland,
+                ratio_rows=ratio_rows,
+                leaving_row=leaving,
+                tied_rows=tuple(tied_rows_list),
+                pivot_value=(
+                    self._tableau[leaving][entering_col]
+                    if leaving is not None else None
+                ),
+            )
+
+        # Decisión 13: StandardForm (solo paso 0)
+        standard_form = None
+        if len(self._steps) == 0:
+            standard_form = StandardForm(
+                equations=tuple(self._sf_equations),
+                flipped=tuple(self._sf_flipped),
+                row0_initial=self._sf_row0_initial,
+                row0_prepared=self._sf_row0_prepared,
+            )
+
         self._steps.append(Step(
             iteration=len(self._steps),
             row_labels=tuple(str(i) for i in range(m + 1)),
@@ -271,8 +356,10 @@ class BigMSimplexSolver:
             pivot=pivot,
             notes=all_notes,
             justification=justification,
-            entering_column=pivot.column if pivot is not None else entering,
+            entering_column=entering_col,
             setup_notes=first,
+            reason=reason,
+            standard_form=standard_form,
         ))
 
     def solve(self, model: LPModel) -> Solution:

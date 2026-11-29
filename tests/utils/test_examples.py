@@ -2,11 +2,13 @@ import unittest
 from fractions import Fraction
 
 from utils.examples import (
-    get_example,
-    list_public_examples,
-    list_all_examples,
+    LARGE_EXAMPLES,
     PUBLIC_EXAMPLES,
     RUBRIC_EXAMPLES,
+    generate_large_example,
+    get_example,
+    list_all_examples,
+    list_public_examples,
 )
 
 
@@ -28,11 +30,11 @@ class TestExamplesSeparation(unittest.TestCase):
             self.assertIn(f"rubrica_{i}", rubric_keys)
 
     def test_all_examples_is_union(self):
-        """ALL_EXAMPLES debe ser la unión exacta de públicos y rúbrica"""
+        """ALL_EXAMPLES debe ser la unión exacta de públicos, rúbrica y grandes"""
         all_examples = list_all_examples()
         self.assertEqual(
             len(all_examples),
-            len(PUBLIC_EXAMPLES) + len(RUBRIC_EXAMPLES),
+            len(PUBLIC_EXAMPLES) + len(RUBRIC_EXAMPLES) + len(LARGE_EXAMPLES),
         )
 
     def test_public_examples_count(self):
@@ -131,6 +133,38 @@ class TestGetExampleFunction(unittest.TestCase):
         example = get_example("rubrica_1")
         self.assertEqual(example.key, "rubrica_1")
 
+class TestLargeExamples(unittest.TestCase):
+    """Modelos grandes deterministas (Sprint 3, sección 7.3)."""
+
+    def test_son_tres(self):
+        self.assertEqual(len(LARGE_EXAMPLES), 3)
+
+    def test_determinista(self):
+        a = generate_large_example(10, 10, 42)
+        b = generate_large_example(10, 10, 42)
+        self.assertEqual(a.objective, b.objective)
+        self.assertEqual(len(a.constraints), len(b.constraints))
+        for ca, cb in zip(a.constraints, b.constraints):
+            self.assertEqual(ca.coefficients, cb.coefficients)
+            self.assertEqual(ca.relation, cb.relation)
+            self.assertEqual(ca.rhs, cb.rhs)
+
+    def test_dimensiones_correctas(self):
+        for ex in LARGE_EXAMPLES:
+            model = ex.to_model()
+            n = model.n_variables
+            self.assertLessEqual(n, 20)
+            self.assertLessEqual(model.n_constraints, 20)
+            for c in model.constraints:
+                self.assertEqual(len(c.coefficients), n)
+
+    def test_resuelven_sin_excepcion(self):
+        from domain.solver.big_m_simplex import BigMSimplexSolver
+        solver = BigMSimplexSolver()
+        for ex in LARGE_EXAMPLES:
+            with self.subTest(key=ex.key):
+                s = solver.solve(ex.to_model())
+                self.assertGreater(len(s.steps), 0)
 
 if __name__ == "__main__":
     unittest.main()
