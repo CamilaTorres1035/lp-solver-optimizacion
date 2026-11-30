@@ -67,6 +67,9 @@ def _medir(key: str, clics: int = 6) -> None:
     )
     
 if __name__ == "__main__":
+    print("(calentamiento, descartar)")
+    _medir("wyndor", clics=2)
+    print("--- medición ---")
     for clave in ("wyndor", "grande_10x10", "grande_15x15", "grande_20x20"):
         _medir(clave)
     
