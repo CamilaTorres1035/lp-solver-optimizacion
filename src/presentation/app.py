@@ -71,16 +71,14 @@ st.title("Solver de Programación Lineal")
 st.caption("Define tu modelo, resuélvelo paso a paso con el método simplex y analiza la sensibilidad.")
 
 # --- Barra lateral ---
-st.sidebar.title("Configuración Global")
 if "number_format" not in st.session_state:
     st.session_state.number_format = "Fracción"
-# El valor elegido se guarda en session_state para que model_tab y los
-# componentes de resultados formateen los números de forma consistente.
-st.session_state.number_format = st.sidebar.radio(
+# El radio escribe directamente en st.session_state.number_format (key); model_tab y los componentes de resultados lo leen de ahí.
+st.sidebar.radio(
     "Mostrar números como:",
     ["Fracción", "Decimal"],
-    index=0 if st.session_state.number_format == "Fracción" else 1,
     horizontal=True,
+    key="number_format",
     help="Afecta a la vista previa del modelo y a los resultados.",
 )
 
