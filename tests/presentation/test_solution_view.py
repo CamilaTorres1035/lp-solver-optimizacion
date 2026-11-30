@@ -2,7 +2,7 @@
 import unittest
 from fractions import Fraction as F
 
-from presentation.components.solution_view import build_solution_rows
+from presentation.components.solution_view import build_solution_rows, latex_solution_vector, uses_table
 from utils.formatting import DECIMAL_MODE
 
 
@@ -31,6 +31,19 @@ class TestBuildSolutionRows(unittest.TestCase):
 
     def test_sin_valores(self):
         self.assertEqual(build_solution_rows(()), [])
+
+
+class TestVectorSolucion(unittest.TestCase):
+    def test_tabla_solo_con_mas_de_6_variables(self):
+        six = tuple((f"x{i + 1}", F(0)) for i in range(6))
+        seven = six + (("x7", F(1)),)
+        self.assertFalse(uses_table(six))
+        self.assertTrue(uses_table(seven))
+
+    def test_vector_en_latex(self):
+        values = (("x1", F(2)), ("x2", F(5, 2)))
+        self.assertEqual(latex_solution_vector(values), r"$x_{1} = 2$, $x_{2} = \frac{5}{2}$")
+        self.assertEqual(latex_solution_vector(values, DECIMAL_MODE), "$x_{1} = 2$, $x_{2} = 2.5$")
 
 
 if __name__ == "__main__":
