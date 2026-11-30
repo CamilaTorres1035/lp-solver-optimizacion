@@ -29,6 +29,7 @@ class TestInvalidateResults(unittest.TestCase):
         self.assertEqual(state["solutions"], {})
         self.assertIsNone(state["sensitivity"])
         self.assertEqual(state["current_step"], 0)
+        self.assertEqual(state["pdf_cache"], {})          # HU-13: los PDF dependen del modelo
 
     def test_activa_aviso_solo_si_habia_resultados(self):
         model = ("wyndor", 1)

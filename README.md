@@ -17,15 +17,17 @@ Aplicación interactiva para resolver problemas de **Programación Lineal (PL)**
 - **Análisis de sensibilidad**: costos reducidos, precios sombra y rangos de optimalidad/factibilidad.
 - **Casos especiales**: no factible, no acotado, degeneración, óptimos múltiples y ciclado con cambio a la regla de Bland.
 - **Navegación interactiva** (HU-08/09): avanza y retrocede entre iteraciones sin recalcular.
-- **Exportación** (HU-13/14): procedimiento completo en PDF generado en memoria con `fpdf2`.
+- **Exportar a PDF** (HU-13): pestaña *Exportar y guardar* → **Descargar PDF**. El PDF se genera en memoria al pulsar el botón e incluye el modelo, la forma estándar, cada iteración con su tableau resaltado y la justificación del pivote (o la figura y la tabla de vértices en el método gráfico) y la solución final. Respeta el formato Fracción/Decimal; los tableaux anchos se parten en bloques de columnas que repiten *Ec #* y *VB*. Guardar el problema en JSON (HU-14) sigue pendiente.
 - **Ejemplos precargados**: problemas clásicos de clase (Wyndor, dieta, casos especiales como degeneración o no acotados).
 
 ## Requisitos
 
 - **Python 3.10+**
-- Las dependencias se listan en `requirements.txt`:
+- Las dependencias se listan en `requirements.txt`, con versión fija:
   - `streamlit` — interfaz gráfica
   - `plotly` — gráficas interactivas 2D
+  - `fpdf2` — exportación a PDF en memoria (HU-13)
+  - `matplotlib` — fórmulas del PDF (`mathtext` con fuentes Computer Modern) y figura del método gráfico en el PDF (HU-13). Se importa solo al exportar; sin él el PDF sale con las fórmulas en texto plano y sin figura
 
 > **Nota**: Todo lo demás es **biblioteca estándar de Python** (`fractions`, `dataclasses`, `typing`, `enum`, `unittest`, `io`), cumpliendo con la restricción de mínimas dependencias externas.
 
@@ -77,6 +79,9 @@ python -m unittest tests.domain.test_big_m_simplex -v
 
 # Stress test de rendimiento
 python -m unittest tests.test_performance -v
+
+# Exportación a PDF (incluye 20×20 en menos de 8 s y 1.5 MB)
+python -m unittest tests.application.test_export_pdf -v
 ```
 
 ## Estructura del proyecto
@@ -85,8 +90,12 @@ python -m unittest tests.test_performance -v
 .
 ├── src/
 │   ├── application/         # Casos de uso, sin Streamlit
-│   │   ├── use_cases/       # validate_model, solve_lp, invalidate_results
-│   │   └── step_navigation.py # índice de iteración (HU-08) y qué resaltar (HU-09)
+│   │   ├── use_cases/       # validate_model, solve_lp, invalidate_results, export_pdf
+│   │   ├── pdf/             # HU-13: document (contenido), renderer (fpdf2), rich_text,
+│   │   │                    # math_layout (fórmulas), tableau_pdf (bloques), plot_pdf (figura)
+│   │   ├── step_navigation.py # índice de iteración (HU-08) y qué resaltar (HU-09)
+│   │   ├── step_description.py # justificación y forma estándar en viñetas LaTeX (decisión 13)
+│   │   └── result_tables.py # filas de holgura, solución y vértices (pantalla y PDF)
 │   ├── domain/              # Lógica pura, sin dependencias externas
 │   │   ├── model/           # LPModel, Constraint, enums
 │   │   ├── sensitivity/     # SensitivityAnalyzer (HU-11/12)
@@ -96,7 +105,7 @@ python -m unittest tests.test_performance -v
 │   ├── presentation/        # Única capa que conoce Streamlit
 │   │   ├── components/      # plot_view (gráfico), tableau_view (colores del tableau),
 │   │   │                    # navigation (botones + deslizador), solution_view
-│   │   ├── tabs/            # model_tab, solve_tab
+│   │   ├── tabs/            # model_tab, solve_tab, export_tab
 │   │   └── app.py
 │   └── utils/               # formatting, examples
 ├── tests/                   # unittest: domain, application, presentation,
@@ -111,7 +120,8 @@ python -m unittest tests.test_performance -v
 2. **M simbólico (`ValorM`)**: representa `a + bM` sin usar un número grande.
 3. **Inmutabilidad total**: `@dataclass(frozen=True)` y tuplas en lugar de listas.
 4. **Iteraciones precalculadas**: el solver calcula todos los pasos de una vez, permitiendo navegación instantánea.
-5. **Operación en memoria**: no hay persistencia; el estado se maneja con `st.session_state`.
+5. **Operación en memoria**: no hay persistencia; el estado se maneja con `st.session_state`. El PDF tampoco se escribe en disco.
+6. **Fórmulas del PDF como texto vectorial**: cada símbolo se escribe con su fuente Computer Modern embebida una sola vez (en lugar de insertar un SVG por fórmula). Un 20×20 paso a paso sale en ~5 s y ~450 KB; con SVG tardaba 18 s y pesaba hasta 4 MB.
 
 ## Estado del proyecto
 
@@ -120,7 +130,7 @@ python -m unittest tests.test_performance -v
 | Sprint 0 | Completado | Tipos de dominio, `ValorM`, `linalg`, esqueleto ejecutable, pruebas de rendimiento |
 | Sprint 1 | Completado | Modelo, validación, estado de sesión, método gráfico |
 | Sprint 2 | Completado | Gran M y casos especiales, navegación y tableau (HU-08/09) y modo Directa / Paso a paso (HU-15) listos |
-| Sprint 3 | En progreso | Análisis de sensibilidad y exportación |
+| Sprint 3 | En progreso | Fórmulas LaTeX en pantalla y exportación a PDF (HU-13) listas; faltan sensibilidad (HU-11/12) y JSON (HU-14) |
 
 ## Equipo/Autores
 

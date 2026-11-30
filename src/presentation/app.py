@@ -121,7 +121,7 @@ with tab2:
 with tab3:
     render_sensitivity_tab()
 
-# tab4: exportación de resultados (pendiente)
+# tab4: exportar el procedimiento en PDF (HU-13); JSON pendiente (HU-14)
 with tab4:
     render_export_tab()
 

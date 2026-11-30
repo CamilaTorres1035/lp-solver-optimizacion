@@ -26,6 +26,7 @@ Una solución solo se muestra si coincide con el método elegido y con el modelo
 
 import streamlit as st
 
+from application.step_description import describe_pivot, describe_standard_form
 from application.step_navigation import build_tableau_view
 from application.use_cases.solve_lp import solve_lp
 from domain.model.enums import OptimizationSense
@@ -42,11 +43,16 @@ from presentation.components.plot_view import (
     build_vertices_rows,
     hidden_vertices_count,
 )
-from presentation.components.solution_view import build_slack_rows, build_solution_rows
+from presentation.components.solution_view import (
+    build_slack_rows,
+    build_solution_rows,
+    latex_solution_vector,
+    uses_table,
+)
 from presentation.components.tableau_view import legend_html, render_tableau_html
-from utils.formatting import FRACTION_MODE, format_number, subscript
+from utils.formatting import FRACTION_MODE, format_number
 
-_METHOD_LABELS = {
+METHOD_LABELS = {
     SolverMethod.GRAFICO: "Gráfico",
     SolverMethod.GRAN_M: "Gran M",
 }
@@ -74,8 +80,8 @@ def render_solve_tab() -> None:
 
     method = st.radio(
         "Método de resolución",
-        options=list(_METHOD_LABELS),
-        format_func=lambda m: _METHOD_LABELS[m],
+        options=list(METHOD_LABELS),
+        format_func=lambda m: METHOD_LABELS[m],
         horizontal=True,
         key="solve_method",
     )
@@ -218,7 +224,7 @@ def _render_simplex_result(
     """
     _render_status_banner(solution)
     if mode == MODE_STEP_BY_STEP and solution.steps:
-        _render_standard_form(solution.steps[0])
+        _render_standard_form(solution.steps[0], model, number_format)
         _render_iterations(solution, model, number_format)
         st.subheader("Solución final")
     _render_final_solution(solution, model, number_format)
@@ -232,17 +238,32 @@ def _render_final_solution(solution: Solution, model: LPModel, number_format: st
     elif solution.steps:
         # El certificado del caso especial vive en la justificación del último paso (p. ej. "la artificial R2 sigue en la base con valor 3 > 0").
         with st.expander("¿Por qué? (último paso del método)"):
-            st.write(solution.steps[-1].justification)
+            st.markdown("\n".join(describe_pivot(
+                solution.steps[-1], _minimize(model), number_format, solution.status)))
     for note in solution.notes:
         st.info(note, icon=":material/info:")
 
 
-def _render_standard_form(first_step: Step) -> None:
-    """Forma estándar: holguras, excesos, artificiales y preparación de la fila 0 (HU-06/15)."""
+_MAX_VISIBLE_EQUATIONS = 8   # con más ecuaciones la forma estándar va en un expansor (decisión 14)
+
+
+def _minimize(model: LPModel) -> bool:
+    return model.sense == OptimizationSense.MINIMIZE
+
+
+def _render_standard_form(first_step: Step, model: LPModel, number_format: str) -> None:
+    """
+    Forma estándar en viñetas con LaTeX (decisión 13): ecuaciones aumentadas, restricciones multiplicadas por −1 y fila 0 (inicial y preparada) solo con términos distintos de cero. Con más de 8 ecuaciones va en un expansor para no desplazar las iteraciones
+    """
     st.subheader("Forma estándar")
-    with st.container(border=True):
-        for note in first_step.setup_notes:
-            st.markdown(f"- {note}")
+    lines = "\n".join(describe_standard_form(first_step, _minimize(model), number_format))
+    n_equations = model.n_constraints
+    if n_equations > _MAX_VISIBLE_EQUATIONS:
+        with st.expander(f"Ver las {n_equations} ecuaciones de la forma estándar"):
+            st.markdown(lines)
+    else:
+        with st.container(border=True):
+            st.markdown(lines)
 
 
 def _render_iterations(solution: Solution, model: LPModel, number_format: str) -> None:
@@ -253,12 +274,16 @@ def _render_iterations(solution: Solution, model: LPModel, number_format: str) -
 
     view = build_tableau_view(
         step,
-        minimize=model.sense == OptimizationSense.MINIMIZE,
+        minimize=_minimize(model),
         number_format=number_format,
     )
     st.markdown(f"**{view.title}**")
     st.html(render_tableau_html(view) + legend_html())
-    st.info(step.justification, icon=":material/lightbulb:")
+    # Justificación en viñetas con LaTeX (decisión 13); el estado final solo se pasa en el último paso
+    is_last = index == len(solution.steps) - 1
+    bullets = describe_pivot(step, _minimize(model), number_format,
+                             solution.status if is_last else None)
+    st.info("\n".join(bullets), icon=":material/lightbulb:")
 
     # Notas propias de la iteración (degeneración, ciclado, óptimos múltiples...); la forma estándar ya se mostró arriba
     for note in step.notes:
@@ -283,23 +308,23 @@ def _render_optimal_values(solution: Solution, number_format: str) -> None:
         cols[0].metric("Estado", solution.status.value)
         if solution.optimal_value is not None:
             cols[1].metric("Z*", format_number(solution.optimal_value, number_format))
-        st.dataframe(
-            build_solution_rows(solution.values, number_format),
-            hide_index=True,
-            width="stretch",
-        )
+        _render_vector(solution.values, number_format)
         if solution.alt_values:
             st.markdown("**Segundo vértice óptimo:**")
-            st.dataframe(
-                build_solution_rows(solution.alt_values, number_format),
-                hide_index=True,
-                width="stretch",
-            )
+            _render_vector(solution.alt_values, number_format)
             st.info(
                 "Hay infinitos óptimos sobre el segmento que los une: "
-                "x = λA + (1−λ)B, con 0 ≤ λ ≤ 1.",
+                r"$x = \lambda A + (1-\lambda)B$, con $0 \le \lambda \le 1$.",
                 icon=":material/join:",
             )
+
+
+def _render_vector(values, number_format: str) -> None:
+    """Con 6 variables o menos, el vector en LaTeX (salta de línea, no se corta); con más, una tabla de dos columnas (HU-15)."""
+    if uses_table(values):
+        st.dataframe(build_solution_rows(values, number_format), hide_index=True, width="stretch")
+    else:
+        st.markdown(latex_solution_vector(values, number_format))
 
 def _render_slacks(
     solution: Solution, model: LPModel, number_format: str
@@ -308,8 +333,5 @@ def _render_slacks(
     if solution.status != SolutionStatus.OPTIMA or not solution.slacks:
         return
     st.markdown("**Holgura o exceso de cada restricción**")
-    st.dataframe(
-        build_slack_rows(model, solution, number_format),
-        hide_index=True,
-        width="stretch",
-    )
+    # st.table y no st.dataframe: hace salto de línea, así "Expresión" nunca se corta con 20 variables
+    st.table(build_slack_rows(model, solution, number_format), hide_index=True)

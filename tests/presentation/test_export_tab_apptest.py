@@ -1,0 +1,97 @@
+"""
+Pruebas de integración de la pestaña Exportar (HU-13) con AppTest.
+
+El PDF se genera al pulsar el botón (función diferida que Streamlit ejecuta aparte), así que aquí se comprueba solo lo que se ve; el contenido del PDF está cubierto en tests/application/test_export_pdf.py.
+"""
+import threading
+import unittest
+from unittest import mock
+
+from streamlit.runtime.media_file_manager import MediaFileManager
+
+from domain.solver.solver_factory import SolverMethod
+from tests.presentation.test_solve_tab_apptest import _example_app, _solve_gran_m
+
+
+def _download_buttons(at):
+    return [b for b in at.get("download_button") if b.proto.label == "Descargar PDF"]
+
+
+def _export_radios(at):
+    return {r.key: r for r in at.radio if r.key in ("export_method", "export_mode")}
+
+
+def _solve_with(at, method):
+    at.radio(key="solve_method").set_value(method).run()
+    next(b for b in at.button if b.label == "Resolver").click().run()
+
+
+class TestExportTab(unittest.TestCase):
+    def test_sin_resolver_no_hay_boton(self):
+        at = _example_app("wyndor")
+        at.run()
+        self.assertFalse(at.exception)
+        self.assertEqual(_download_buttons(at), [])
+        self.assertTrue(any("Resuelve el modelo" in i.value for i in at.info))
+
+    def test_gran_m_muestra_boton_y_modo(self):
+        at = _solve_gran_m(_example_app("wyndor"))
+        self.assertFalse(at.exception)
+        buttons = _download_buttons(at)
+        self.assertEqual(len(buttons), 1)
+        self.assertTrue(buttons[0].proto.ignore_rerun)        # descargar no vuelve a ejecutar la app
+        radios = _export_radios(at)
+        self.assertEqual(radios["export_mode"].value, "Paso a paso")
+        self.assertNotIn("export_method", radios)            # solo hay un resultado
+
+    def test_modo_por_defecto_sigue_al_de_resolver(self):
+        at = _example_app("wyndor")
+        at.run()
+        at.radio(key="solve_method").set_value(SolverMethod.GRAN_M).run()
+        at.radio(key="solve_mode").set_value("Directa").run()
+        next(b for b in at.button if b.label == "Resolver").click().run()
+        self.assertEqual(_export_radios(at)["export_mode"].value, "Directa")
+
+    def test_grafico_sin_selector_de_modo_y_dos_resultados(self):
+        at = _example_app("wyndor")
+        at.run()
+        _solve_with(at, SolverMethod.GRAFICO)
+        self.assertNotIn("export_mode", _export_radios(at))
+        _solve_with(at, SolverMethod.GRAN_M)
+        radios = _export_radios(at)
+        self.assertIn("export_method", radios)               # se elige cuál exportar
+        self.assertEqual(len(_download_buttons(at)), 1)
+
+
+    def test_pulsar_descargar_genera_el_pdf_en_otro_hilo_y_lo_guarda_en_cache(self):
+        """
+        Ejecuta la función del botón como lo hace Streamlit al pulsarlo (MediaFileManager.execute_deferred, en otro hilo). Usa detalles internos de Streamlit 1.66 (versión fija): si cambian, la prueba se omite.
+        """
+        managers = []
+        original_init = MediaFileManager.__init__
+
+        def spy_init(self, *args, **kwargs):
+            original_init(self, *args, **kwargs)
+            managers.append(self)
+
+        with mock.patch.object(MediaFileManager, "__init__", spy_init):
+            at = _solve_gran_m(_example_app("wyndor"))
+        file_id = _download_buttons(at)[0].proto.deferred_file_id
+        manager = next((m for m in reversed(managers)
+                        if file_id in getattr(m, "_deferred_callables", {})), None)
+        if manager is None or not hasattr(manager, "_storage"):
+            self.skipTest("cambió la API interna de descargas de Streamlit")
+
+        result = {}
+        worker = threading.Thread(target=lambda: result.update(url=manager.execute_deferred(file_id)))
+        worker.start()
+        worker.join(timeout=60)
+        stored = manager._storage.get_file(result["url"].rsplit("/", 1)[-1].split(".")[0])
+        self.assertTrue(stored.content.startswith(b"%PDF"))
+        self.assertEqual(stored.mimetype, "application/pdf")
+        self.assertEqual(stored.filename, "procedimiento_gran_m_paso_a_paso.pdf")
+        self.assertEqual(len(at.session_state["pdf_cache"]), 1)   # la segunda descarga no regenera
+
+
+if __name__ == "__main__":
+    unittest.main()

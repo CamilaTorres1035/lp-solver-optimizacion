@@ -33,6 +33,7 @@ def _discard_derived(state: MutableMapping[str, Any]) -> None:
     state["solutions"] = {}
     state["sensitivity"] = None
     state["current_step"] = 0
+    state["pdf_cache"] = {}          # PDF ya generados (HU-13): dependen del modelo
     if had_results:
         # Aviso "debe resolver nuevamente" (HU-05): solo si había
         # resultados que perder. Lo apaga la próxima resolución exitosa.
