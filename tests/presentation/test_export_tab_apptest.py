@@ -2,6 +2,8 @@
 Pruebas de integración de la pestaña Exportar (HU-13) con AppTest.
 
 El PDF se genera al pulsar el botón (función diferida que Streamlit ejecuta aparte), así que aquí se comprueba solo lo que se ve; el contenido del PDF está cubierto en tests/application/test_export_pdf.py.
+
+Las pestañas son perezosas (solo se dibuja la abierta): se resuelve en Resolver y luego se abre Exportar.
 """
 import threading
 import unittest
@@ -11,6 +13,15 @@ from streamlit.runtime.media_file_manager import MediaFileManager
 
 from domain.solver.solver_factory import SolverMethod
 from tests.presentation.test_solve_tab_apptest import _example_app, _solve_gran_m
+
+_TAB_RESOLVER = ":material/play_arrow: Resolver"
+_TAB_EXPORTAR = ":material/download: Exportar"
+
+
+def _go_to(at, tab):
+    at.session_state["seccion_activa"] = tab
+    at.run()
+    return at
 
 
 def _download_buttons(at):
@@ -22,20 +33,21 @@ def _export_radios(at):
 
 
 def _solve_with(at, method):
+    _go_to(at, _TAB_RESOLVER)
     at.radio(key="solve_method").set_value(method).run()
     next(b for b in at.button if b.label == "Resolver").click().run()
+    return _go_to(at, _TAB_EXPORTAR)
 
 
 class TestExportTab(unittest.TestCase):
     def test_sin_resolver_no_hay_boton(self):
-        at = _example_app("wyndor")
-        at.run()
+        at = _go_to(_example_app("wyndor"), _TAB_EXPORTAR)
         self.assertFalse(at.exception)
         self.assertEqual(_download_buttons(at), [])
         self.assertTrue(any("Resuelve el modelo" in i.value for i in at.info))
 
     def test_gran_m_muestra_boton_y_modo(self):
-        at = _solve_gran_m(_example_app("wyndor"))
+        at = _go_to(_solve_gran_m(_example_app("wyndor")), _TAB_EXPORTAR)
         self.assertFalse(at.exception)
         buttons = _download_buttons(at)
         self.assertEqual(len(buttons), 1)
@@ -50,6 +62,7 @@ class TestExportTab(unittest.TestCase):
         at.radio(key="solve_method").set_value(SolverMethod.GRAN_M).run()
         at.radio(key="solve_mode").set_value("Directa").run()
         next(b for b in at.button if b.label == "Resolver").click().run()
+        _go_to(at, _TAB_EXPORTAR)
         self.assertEqual(_export_radios(at)["export_mode"].value, "Directa")
 
     def test_grafico_sin_selector_de_modo_y_dos_resultados(self):
@@ -75,7 +88,7 @@ class TestExportTab(unittest.TestCase):
             managers.append(self)
 
         with mock.patch.object(MediaFileManager, "__init__", spy_init):
-            at = _solve_gran_m(_example_app("wyndor"))
+            at = _go_to(_solve_gran_m(_example_app("wyndor")), _TAB_EXPORTAR)
         file_id = _download_buttons(at)[0].proto.deferred_file_id
         manager = next((m for m in reversed(managers)
                         if file_id in getattr(m, "_deferred_callables", {})), None)
