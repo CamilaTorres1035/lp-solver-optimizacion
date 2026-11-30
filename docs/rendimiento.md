@@ -37,3 +37,14 @@ grande_20x20     carga  0.162s | resolver  0.089s | clic mediana  0.033s (min 0.
 Sin el formulario, el clic de 20×20 baja de 1,242 s a 0,033 s en servidor (≈37×) y `text_input` pasa de 440 a 0. La causa queda confirmada: el formulario dominaba el costo de cada rerun, y ese costo crece con el número de campos (120 → 0,148 s; 255 → 0,312 s; 440 → 1,242 s). Lo que queda sin formulario (tableau, sidebar, resto de la app) cuesta ≈0,03 s en todos los tamaños.
 
 El experimento se revirtió y no se commiteó.
+
+## Luego de Lazy Tabs
+
+| Ejemplo | Carga | Resolver | Clic (mediana) | text_input |
+|---|---|---|---|---|
+| wyndor | 0.111s | 0.030s | 0.022s (min 0.020 / max 0.025) | 0 |
+| grande_10x10 | 0.099s | 0.023s | 0.018s (min 0.015 / max 0.024) | 0 |
+| grande_15x15 | 0.106s | 0.098s | 0.029s (min 0.022 / max 0.035) | 0 |
+| grande_20x20 | 0.096s | 0.089s | 0.020s (min 0.018 / max 0.028) | 0 |
+
+Efecto secundario corregido: al dejar de dibujarse, el radio de método perdía su valor al cambiar de pestaña (volvía a Gráfico). Se aplicó el mismo patrón de espejo que ya usaba `solve_mode` (`solve_method_choice`).
