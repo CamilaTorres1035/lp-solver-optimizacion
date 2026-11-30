@@ -71,16 +71,14 @@ st.title("Solver de Programación Lineal")
 st.caption("Define tu modelo, resuélvelo paso a paso con el método simplex y analiza la sensibilidad.")
 
 # --- Barra lateral ---
-st.sidebar.title("Configuración Global")
 if "number_format" not in st.session_state:
     st.session_state.number_format = "Fracción"
-# El valor elegido se guarda en session_state para que model_tab y los
-# componentes de resultados formateen los números de forma consistente.
-st.session_state.number_format = st.sidebar.radio(
+# El radio escribe directamente en st.session_state.number_format (key); model_tab y los componentes de resultados lo leen de ahí.
+st.sidebar.radio(
     "Mostrar números como:",
     ["Fracción", "Decimal"],
-    index=0 if st.session_state.number_format == "Fracción" else 1,
     horizontal=True,
+    key="number_format",
     help="Afecta a la vista previa del modelo y a los resultados.",
 )
 
@@ -99,31 +97,41 @@ with st.sidebar.popover("Reiniciar sesión", icon=":material/restart_alt:", use_
         st.rerun()
 
 # --- Pestañas ---
-# Las etiquetas aceptan íconos Material con la sintaxis :material/nombre:
-tab1, tab2, tab3, tab4 = st.tabs([
-    ":material/edit_note: Definir Modelo",
-    ":material/play_arrow: Resolver",
-    ":material/query_stats: Sensibilidad",
-    ":material/download: Exportar",
-])
+# Decisión 14: solo se ejecuta la pestaña activa (T6). Con on_change="rerun", `.open` indica cuál está seleccionada; el formulario de ~440 campos ya no se rehace en cada clic de navegación.
+_TAB_MODELO = ":material/edit_note: Definir Modelo"
+_TAB_RESOLVER = ":material/play_arrow: Resolver"
+_TAB_SENSIBILIDAD = ":material/query_stats: Sensibilidad"
+_TAB_EXPORTAR = ":material/download: Exportar"
 
-# tab1 delega todo su contenido (formulario, validación, confirmación) en model_tab.py.
-with tab1:
-    st.header("Definir Modelo")
-    render_model_tab()
+# Se fija UNA sola vez: con modelo confirmado abre en Resolver, si no en Definir Modelo. No se recalcula en cada rerun para no sacar al usuario de la pestaña en la que trabaja.
+if "seccion_activa" not in st.session_state:
+    st.session_state.seccion_activa = (
+        _TAB_RESOLVER if st.session_state.get("model_defined") else _TAB_MODELO
+    )
 
-# tab2 delega todo su contenido (selector de método, resolución y resultados) en solve_tab.py.
-with tab2:
-    st.header("Resolver")
-    render_solve_tab()
+tab1, tab2, tab3, tab4 = st.tabs(
+    [_TAB_MODELO, _TAB_RESOLVER, _TAB_SENSIBILIDAD, _TAB_EXPORTAR],
+    key="seccion_activa",
+    on_change="rerun",
+)
 
-# tab3: análisis de sensibilidad (pendiente)
-with tab3:
-    render_sensitivity_tab()
+if tab1.open:
+    with tab1:
+        st.header("Definir Modelo")
+        render_model_tab()
 
-# tab4: exportación de resultados (pendiente)
-with tab4:
-    render_export_tab()
+if tab2.open:
+    with tab2:
+        st.header("Resolver")
+        render_solve_tab()
+
+if tab3.open:
+    with tab3:
+        render_sensitivity_tab()
+
+if tab4.open:
+    with tab4:
+        render_export_tab()
 
 # --- Panel de estado (se escribe al final, ver `status_slot`) ---
 with status_slot:
