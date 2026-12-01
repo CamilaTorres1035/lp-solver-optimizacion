@@ -22,6 +22,7 @@ import streamlit as st
 
 from application.use_cases.invalidate_results import invalidate_results
 from application.use_cases.validate_model import parse_fraction, validate_model
+from application.use_cases.save_load_json import load_model_json
 from utils.examples import LARGE_EXAMPLES, PUBLIC_EXAMPLES, get_example, list_all_examples
 from utils.formatting import FRACTION_MODE, latex_constraint, latex_objective, subscript
 
@@ -96,6 +97,30 @@ def _try_build_model(form: dict) -> tuple[bool, str, list[str]]:
 
     return True, "Modelo válido ✓", []
 
+_MAX_JSON_BYTES = 200_000   # un 20×20 pesa ~8 KB; defensa contra archivos absurdos
+
+def _process_json_upload(uploaded) -> None:
+    """Carga el JSON al borrador. Mismo flujo que cargar un ejemplo (HU-03/HU-05)"""
+    if uploaded.size > _MAX_JSON_BYTES:
+        st.error("El archivo supera 200 KB; no parece un problema de esta aplicación.",
+                 icon=":material/error:")
+        return
+    file_id = (uploaded.name, uploaded.size)
+    if st.session_state.get("json_last_loaded") == file_id:
+        return # ya se cargó este archivo; no reprocesar
+    
+    form, errors = load_model_json(uploaded.getvalue())
+    if errors:
+        st.error("Archivo inválido: no se modificó tu modelo.", icon=":material/error:")
+        for error in errors:
+            st.markdown(f"- {error}")
+        return
+    st.session_state.model_form = form
+    st.session_state["json_last_loaded"] = file_id
+    st.session_state.form_version += 1 # regenera TODAS las keys de widgets
+    _invalidate_results() # HU-05: descarta solución, sensibilidad y PDF
+    st.rerun()
+
 # Render principal
 # ================
 
@@ -137,6 +162,16 @@ def render_model_tab() -> None:
             st.rerun()
     
     st.divider()
+    
+    st.subheader("Cargar problema (JSON)")
+    uploaded = st.file_uploader(
+        "Sube un archivo .json guardado con esta aplicación",
+        type=["json"],
+        accept_multiple_files=False,
+        key=f"json_uploader_{version}", # se regenera al subir form_version (mismo truco que los inputs)
+    )
+    if uploaded is not None:
+        _process_json_upload(uploaded)
 
     # Tamaño del modelo
     st.subheader("Tamaño del modelo")
