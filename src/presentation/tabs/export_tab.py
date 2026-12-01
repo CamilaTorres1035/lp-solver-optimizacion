@@ -7,8 +7,7 @@ HU-13: descarga del procedimiento en PDF, generado en memoria (nunca en disco).
 - Si la solución es óptima, el PDF agrega el análisis de sensibilidad (HU-11/12); se reutiliza el de la pestaña Sensibilidad si ya se calculó.
 - Caché en `st.session_state.pdf_cache` con la clave (huella del modelo, método, modo, formato); `invalidate_results` la vacía cuando cambia el modelo (HU-05).
 
-HU-14: descarga la formulación del problema en JSON, generado en memoria
-- Se genera exactamente como esta escrita en el formulario inicial, solo disponible si el modelo está confirmado
+HU-14: descarga el modelo confirmado en JSON canónico (fracciones exactas), generado en memoria; disponible aunque no se haya resuelto.
 """
 import streamlit as st
 
@@ -114,7 +113,7 @@ def _render_json_section() -> None:
     
     st.download_button(
         "Guardar problema (JSON)", data=export_model.data, file_name=export_model.file_name,
-        mime="application/json", icon=":material/save:", key="dowload_json", on_click="ignore"
+        mime="application/json", icon=":material/save:", key="download_json", on_click="ignore",
     )
     st.caption("Los coeficientes se guardan como texto exacto (p. ej. \"3/2\"). "
-               "El archivo se genera en memoria al presionar el botón.")
+               "El archivo se genera en memoria; nada se escribe en el servidor.")

@@ -55,7 +55,22 @@ class TestCargaValida(unittest.TestCase):
         payload["autor"] = "Cami"
         form, errors = load_model_json(json.dumps(payload).encode("utf-8"))
         self.assertEqual(errors, [])
-
+    
+    def test_notaciones_tolerantes_quedan_canonicas_en_el_borrador(self):
+        raw = json.dumps({
+            "sentido": "Maximizar",
+            "objetivo": ["1,5", "3/2"],
+            "restricciones": [
+                {"coef": ["1", "0"], "rel": "≥", "rhs": "2"},
+                {"coef": ["0", "1"], "rel": "GE", "rhs": "1"},
+                {"coef": ["1", "1"], "rel": "==", "rhs": "1"},
+            ],
+        }).encode("utf-8")
+        form, errors = load_model_json(raw)
+        self.assertEqual(errors, [])
+        self.assertEqual(form["sense"], "max")
+        self.assertEqual([r["rel"] for r in form["constraints"]], [">=", ">=", "="])
+        self.assertEqual(form["objective"], ["1,5", "3/2"])   # números siguen crudos
 
 class TestCargaInvalida(unittest.TestCase):
     def _errores(self, payload_o_bytes):

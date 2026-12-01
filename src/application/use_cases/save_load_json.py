@@ -54,9 +54,14 @@ def load_model_json(raw: bytes) -> tuple[Optional[dict], list[str]]:
         return None, errors
     
     form = _to_form(payload)
-    _, semantic_errors = validate_model_form(form)
+    model, semantic_errors = validate_model_form(form)
     if semantic_errors:
         return None, semantic_errors
+    # Sentido y relación son widgets de opción fija (radio/selectbox): deben ir canónicos. Los números siguen siendo texto crudo del archivo.
+    form["sense"] = model.sense.value
+    for row, constraint in zip(form["constraints"], model.constraints):
+        row["rel"] = constraint.relation.value
+    return form, []
     
     return form, []
     
