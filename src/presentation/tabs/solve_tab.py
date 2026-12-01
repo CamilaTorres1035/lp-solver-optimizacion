@@ -52,7 +52,7 @@ from presentation.components.solution_view import (
 from presentation.components.tableau_view import legend_html, render_tableau_html
 from utils.formatting import FRACTION_MODE, format_number
 
-_METHOD_LABELS = {
+METHOD_LABELS = {
     SolverMethod.GRAFICO: "Gráfico",
     SolverMethod.GRAN_M: "Gran M",
 }
@@ -86,8 +86,8 @@ def render_solve_tab() -> None:
     )
     method = st.radio(
         "Método de resolución",
-        options=list(_METHOD_LABELS),
-        format_func=lambda m: _METHOD_LABELS[m],
+        options=list(METHOD_LABELS),
+        format_func=lambda m: METHOD_LABELS[m],
         horizontal=True,
         key=_METHOD_KEY,
         on_change=_remember_method,
