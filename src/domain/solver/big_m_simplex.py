@@ -369,7 +369,7 @@ class BigMSimplexSolver:
                 return self._finish()
             pivot, ratios, text, notes = self._find_pivot()
             if pivot is None:
-                entering = self._entering_column()[0]
+                entering = self._entering_column()[0]   # se guarda en el paso para resaltarla (HU-09)
                 row = self._positive_artificial()
                 if row is not None:   # rayo con artificial > 0: el modelo es no factible
                     return self._infeasible(row, ratios,

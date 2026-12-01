@@ -1,13 +1,19 @@
 """
 Caso de uso: exportar el procedimiento a PDF (HU-13, decisión 11).
 
-1. document.build_document arma QUÉ va (bloques), con el mismo contenido de la pantalla
-2. renderer.render_pdf lo dibuja con fpdf2 en memoria (BytesIO): nunca escribe en disco
-3. Si matplotlib no está instalado, sale en texto plano (`with_math=False`) y la interfaz lo avisa
-4. Si la solución es óptima, se agrega el análisis de sensibilidad (HU-11/12). Se reutiliza el informe que ya calculó la pestaña Sensibilidad; si no existe se calcula aquí (siempre con la base de Gran M, como la pestaña)
-5. Si el renderizado con fórmulas fallara, se intenta en texto plano antes de rendirse: la descarga ocurre en un hilo aparte y un PDF roto sería peor que uno sin fórmulas
+Es el único punto de entrada que usa la interfaz (presentation/tabs/export_tab.py). Pasos:
+1. Si la solución es óptima, consigue el análisis de sensibilidad (HU-11/12): usa el informe que ya
+   calculó la pestaña Sensibilidad o, si no existe, lo calcula aquí (siempre con la base de Gran M,
+   igual que la pestaña).
+2. document.build_document arma QUÉ va en el PDF (bloques), con el mismo contenido de la pantalla.
+3. renderer.render_pdf lo dibuja con fpdf2 en memoria: nunca escribe en disco.
+4. Si matplotlib no está instalado, el PDF sale con fórmulas en texto plano (with_math=False) y la
+   interfaz muestra un aviso.
+5. Si el dibujo con fórmulas fallara por cualquier motivo, se intenta de nuevo en texto plano antes de
+   rendirse: la descarga ocurre en un hilo aparte y es mejor un PDF sin fórmulas que ningún PDF.
 
-La caché vive en `st.session_state.pdf_cache` (la maneja la pestaña) con la clave de `pdf_cache_key`; `invalidate_results` la vacía cuando cambia el modelo (HU-05).
+La caché de PDFs ya generados vive en st.session_state.pdf_cache (la maneja la pestaña) con la clave
+de pdf_cache_key; invalidate_results la vacía cuando cambia el modelo (HU-05).
 """
 import logging
 from dataclasses import dataclass
@@ -25,13 +31,26 @@ _log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class PdfExport:
+    """
+    Resultado de exportar.
+
+    data: el PDF como bytes.
+    file_name: nombre sugerido para la descarga.
+    with_math: True si salió con fórmulas de LaTeX; False si salió en texto plano (sin matplotlib o
+        porque falló el dibujo de las fórmulas).
+    """
     data: bytes
     file_name: str
-    with_math: bool        # False = fórmulas en texto plano (sin matplotlib)
+    with_math: bool
 
 
 def pdf_cache_key(solution: Solution, method: str, mode: Optional[str], number_format: str) -> Tuple:
-    """(huella del modelo, método, modo, formato): el PDF cambia si cambia cualquiera."""
+    """
+    Clave para guardar un PDF ya generado: (huella del modelo, método, modo, formato).
+
+    Si cambia cualquiera de esas cuatro cosas el PDF es distinto y se genera de nuevo; si no cambia
+    nada, se reutiliza el que ya estaba. La huella (model_fingerprint) cambia cuando cambia el modelo.
+    """
     return (solution.model_fingerprint, method, mode, number_format)
 
 
@@ -45,7 +64,24 @@ def export_pdf(
     with_math: Optional[bool] = None,
     sensitivity: Optional[SensitivityReport] = None,
 ) -> PdfExport:
-    from application.pdf.renderer import render_pdf
+    """
+    Genera el PDF del procedimiento.
+
+    Parámetros:
+        model: el modelo del usuario.
+        solution: la solución que se exporta.
+        method_label: nombre del método para mostrar ("Gran M", "Gráfico").
+        mode: "Paso a paso", "Directa" o None (método gráfico).
+        number_format: "Fracción" o "Decimal".
+        with_math: None = automático (con fórmulas si matplotlib está instalado); True/False lo fuerza
+            (las pruebas usan False para probar el respaldo).
+        sensitivity: informe de sensibilidad ya calculado, para no repetir el cálculo. Si es None y la
+            solución es óptima, se calcula aquí.
+
+    Devuelve:
+        Un PdfExport con los bytes, el nombre del archivo y si salió con fórmulas.
+    """
+    from application.pdf.renderer import render_pdf   # importación perezosa: fpdf2 solo al exportar
 
     if sensitivity is None and solution.status == SolutionStatus.OPTIMA:
         sensitivity = _try_sensitivity(model)
@@ -55,6 +91,8 @@ def export_pdf(
     try:
         data = render_pdf(document, with_math=use_math)
     except Exception:
+        # Respaldo: si falló con fórmulas, se reintenta en texto plano y el error queda en el log.
+        # Si ya era texto plano, no hay a qué volver y el error sube.
         if not use_math:
             raise
         _log.exception("PDF con fórmulas falló; se genera en texto plano")
@@ -63,7 +101,10 @@ def export_pdf(
 
 
 def _try_sensitivity(model: LPModel) -> Optional[SensitivityReport]:
-    """El PDF sale aunque la sensibilidad no se pueda calcular (queda registrado en el log)."""
+    """
+    Calcula la sensibilidad sin dejar que un error impida el PDF: si falla (ValueError), el error
+    queda registrado en el log y el PDF sale sin esa sección.
+    """
     try:
         return analyze_sensitivity(model)
     except ValueError:

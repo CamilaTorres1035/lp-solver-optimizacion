@@ -60,6 +60,7 @@ def _parse_or_none(text: str):
 
 
 def _number_format() -> str:
+    """Formato elegido en la barra lateral ("Fracción" o "Decimal"); Fracción si aún no se ha elegido."""
     return st.session_state.get("number_format", FRACTION_MODE)
 
 

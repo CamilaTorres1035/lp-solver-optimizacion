@@ -1,12 +1,31 @@
-"""
-Descripción de cada paso en viñetas con LaTeX (decisión 13, HU-09 y forma estándar).
+r"""
+Explica cada paso del simplex en viñetas con fórmulas LaTeX (decisión 13, HU-09 y forma estándar).
 
-El dominio entrega datos estructurados (`PivotReason`, `StandardForm`) y aquí se convierten en viñetas de Markdown con fórmulas `$...$`, respetando el selector Fracción/Decimal. `Step.justification` (texto plano) no se toca: lo siguen usando las pruebas y, más adelante, el PDF.
+Separación de responsabilidades:
+- El dominio (big_m_simplex) solo entrega DATOS de cada paso: qué columna entra, las razones, qué fila
+  sale, el pivote (PivotReason) y la forma estándar (StandardForm).
+- Este módulo convierte esos datos en TEXTO para el usuario: viñetas en Markdown con fórmulas $...$,
+  respetando el selector Fracción/Decimal.
+Las mismas viñetas se usan en la pantalla y en el PDF.
 
-Las funciones devuelven una lista de líneas de Markdown ya con su viñeta ("- " o "  - " para sub-viñetas); la interfaz solo las une con saltos de línea.
+Step.justification (el texto plano que arma el dominio) no se usa aquí para mostrar: lo siguen usando
+las pruebas del dominio.
 
-Formato de la justificación (orden del documento):
-    Entra -> Razones (una sub-viñeta por razón calculada, las que no aplican juntas) -> Sale -> Pivote -> Avisos (empates, Bland)
+Las funciones devuelven una lista de líneas de Markdown que ya traen su viñeta ("- " para el primer
+nivel, "  - " para el segundo); la interfaz solo las une con saltos de línea.
+
+Orden de la justificación de un pivote (el del documento de diseño):
+    Entra -> Razones (una sub-viñeta por razón; las que no aplican, juntas) -> Sale -> Pivote
+    -> Avisos (empates, regla de Bland)
+
+Ejemplo (Wyndor, iteración 1):
+    - **Entra $x_{2}$**: coeficiente más negativo de la fila 0, $-5$.
+    - **Razones** (lado derecho $\div$ coeficiente positivo):
+      - Ec 2: $\frac{12}{2} = 6$ ← **mínima**
+      - Ec 3: $\frac{18}{2} = 9$
+      - No aplican (coef. $\le 0$): Ec 1
+    - **Sale $S_{2}$**: razón mínima $6$ en la Ec 2.
+    - **Pivote** $= 2$ (fila Ec 2, columna $x_{2}$).
 """
 from fractions import Fraction
 from typing import List, Optional
@@ -31,10 +50,12 @@ def _m(latex: str) -> str:
 
 
 def _var(name: str) -> str:
+    """Nombre de variable como fórmula: "x1" -> "$x_{1}$"."""
     return _m(latex_var(name))
 
 
 def _is_zero(value) -> bool:
+    """True si el valor es cero. Sirve para números normales y para ValorM (a + bM: ambos en 0)."""
     if isinstance(value, ValorM):
         return value.m_coeff == 0 and value.constant == 0
     return value == 0
@@ -45,10 +66,19 @@ def _is_zero(value) -> bool:
 
 def ratio_latex(row: RatioRow, mode: str = FRACTION_MODE) -> str:
     """
-    LaTeX de una razón: '\\frac{12}{2} = 6'. Reglas del documento:
-    - coeficiente 1: solo el valor ('6', no '6/1 = 6')
-    - si el lado derecho o el coeficiente no es entero: '\\frac{209}{4} \\div 4 = \\frac{209}{16}', nunca '209/4/4'
-    - modo Decimal: '52.25 \\div 4 = 13.0625'
+    Escribe en LaTeX el cálculo de una razón (lado derecho ÷ coeficiente) de la prueba de la razón mínima.
+
+    Reglas del documento de diseño:
+    - Coeficiente 1: solo el resultado ('6', no '6/1 = 6').
+    - Lado derecho y coeficiente enteros: como fracción, '\\frac{12}{2} = 6'. Si la fracción ya está
+      simplificada se escribe una sola vez ('\\frac{5}{2}', no '\\frac{5}{2} = \\frac{5}{2}').
+    - Si alguno no es entero: con el signo ÷, '\\frac{209}{4} \\div 4 = \\frac{209}{16}'
+      (nunca una fracción dentro de otra, que sería ilegible: '209/4/4').
+    - Modo Decimal: '52.25 \\div 4 = 13.0625'.
+
+    Parámetros:
+        row: una fila de la prueba de la razón (lado derecho, coeficiente y razón).
+        mode: "Fracción" o "Decimal".
     """
     rhs, coef, ratio = Fraction(row.rhs), Fraction(row.coefficient), Fraction(row.ratio)
     result = latex_number(ratio, mode)
@@ -63,6 +93,11 @@ def ratio_latex(row: RatioRow, mode: str = FRACTION_MODE) -> str:
 
 
 def _ratio_lines(reason: PivotReason, entering: str, mode: str) -> List[str]:
+    """
+    Viñetas de la prueba de la razón mínima: una sub-viñeta por ecuación con coeficiente positivo
+    (marcando la mínima) y, al final, en una sola línea, las ecuaciones que no aplican (coeficiente ≤ 0).
+    Si ninguna aplica, lo dice en una sola viñeta (es el caso de un problema no acotado).
+    """
     applicable = [r for r in reason.ratio_rows if r.ratio is not None]
     skipped = [r for r in reason.ratio_rows if r.ratio is None]
     if not applicable:
@@ -89,12 +124,22 @@ def describe_pivot(
     final_status: Optional[SolutionStatus] = None,
 ) -> List[str]:
     """
-    Viñetas de la decisión tomada en `step`.
+    Viñetas que justifican la decisión tomada en un paso del simplex.
 
-    `final_status`: el estado de la solución, SOLO si `step` es el último paso (si no, None). Hace falta porque un paso sin fila que sale puede ser no acotado, no factible o el límite de iteraciones, y los datos del paso por sí solos no los distinguen.
+    Parámetros:
+        step: el paso (tableau + datos del pivote).
+        minimize: True si el problema original es de minimización (afecta cómo se reporta Z).
+        mode: "Fracción" o "Decimal".
+        final_status: el estado de la solución, SOLO si `step` es el último paso (en los demás, None).
+            Hace falta porque un paso en el que no sale ninguna fila puede significar "no acotado",
+            "no factible" o "límite de iteraciones", y los datos del paso por sí solos no los distinguen.
+
+    Devuelve:
+        Las líneas de Markdown (ver el ejemplo al inicio del módulo).
     """
     reason = step.reason
     if reason is None:
+        # Sin decisión de pivote: es el tableau final (óptimo o no factible)
         return _describe_final_tableau(step, minimize, mode, final_status)
 
     labels = step.column_labels
@@ -124,7 +169,7 @@ def describe_pivot(
     else:
         lines.append(_no_leaving_line(step, entering, mode, final_status))
 
-    # Avisos
+    # Avisos: empates al elegir quién entra o quién sale, y la regla de Bland
     if len(reason.tied_columns) > 1 and not reason.bland:
         names = " y ".join(_var(labels[c]) for c in reason.tied_columns)
         lines.append(f"- **Empate al entrar** entre {names}: entra {entering} por la regla del menor índice.")
@@ -142,6 +187,11 @@ def describe_pivot(
 
 
 def _no_leaving_line(step: Step, entering: str, mode: str, final_status) -> str:
+    """
+    Viñeta para cuando no sale ninguna variable. Según el estado final puede ser:
+    límite de iteraciones, no factible (queda una artificial positiva) o no acotado (la variable que
+    entra puede crecer sin límite porque ninguna ecuación la frena).
+    """
     if final_status == SolutionStatus.LIMITE_ITERACIONES:
         return (f"- **Límite de iteraciones**: se alcanzó el máximo de {big_m_simplex.MAX_ITERATIONS}; "
                 "no se pivotea.")
@@ -152,6 +202,11 @@ def _no_leaving_line(step: Step, entering: str, mode: str, final_status) -> str:
 
 
 def _positive_artificial_text(step: Step, mode: str) -> str:
+    """
+    Explica por qué el modelo es no factible: busca la primera variable artificial (nombre que empieza
+    con "R") que sigue en la base con valor mayor que 0. Una artificial positiva al final significa
+    que no hay forma de cumplir todas las restricciones originales.
+    """
     for i, name in enumerate(step.basic_variables, start=1):
         value = step.tableau[i][-1]
         if name.startswith("R") and value > 0:
@@ -162,6 +217,11 @@ def _positive_artificial_text(step: Step, mode: str) -> str:
 
 
 def _describe_final_tableau(step: Step, minimize: bool, mode: str, final_status) -> List[str]:
+    """
+    Viñetas del último tableau, donde ya no hay pivote:
+    - no factible: ninguna variable mejora Z pero queda una artificial positiva;
+    - óptima: el valor de Z y el valor de cada variable básica.
+    """
     if final_status == SolutionStatus.NO_FACTIBLE:
         return ["- Ningún coeficiente negativo en la fila 0, pero " + _positive_artificial_text(step, mode)
                 + " El modelo es **no factible**."]
@@ -186,13 +246,21 @@ def _describe_final_tableau(step: Step, minimize: bool, mode: str, final_status)
 
 def describe_standard_form(step: Step, minimize: bool = False, mode: str = FRACTION_MODE) -> List[str]:
     """
-    Viñetas de la forma estándar del paso 0: nota de minimización, restricciones multiplicadas por −1, una ecuación aumentada por restricción y la fila 0 (inicial y preparada) solo con los términos distintos de cero.
+    Viñetas de la forma estándar (lo que se hace antes de la primera iteración), en este orden:
+    1. Si es minimización: se aclara que se resuelve max W = −Z.
+    2. Las restricciones con lado derecho negativo que se multiplicaron por −1 (antes → después).
+    3. Una ecuación aumentada por restricción (con sus holguras S, excesos y artificiales R).
+    4. La fila 0 inicial y, si hay artificiales, la fila 0 "preparada": se le resta M veces cada
+       ecuación con artificial para que las artificiales básicas queden con coeficiente 0.
+    En todas las fórmulas solo aparecen los términos distintos de cero (forma compacta, decisión 13).
+
+    Si el paso no trae StandardForm (no debería pasar), se muestran sus notas de preparación.
     """
     sf: Optional[StandardForm] = step.standard_form
     if sf is None:
         return [f"- {note}" for note in step.setup_notes]
 
-    n = len(sf.equations[0].coefficients) if sf.equations else 0
+    n = len(sf.equations[0].coefficients) if sf.equations else 0   # número de variables de decisión
     decision = [f"x{j}" for j in range(1, n + 1)]
     lines: List[str] = []
 
@@ -221,7 +289,10 @@ def describe_standard_form(step: Step, minimize: bool = False, mode: str = FRACT
 
 
 def _row0(row, labels, mode: str) -> str:
-    """'Z - 3x_{1} - 5x_{2} + MR_{2} = 0': solo términos distintos de cero."""
+    """
+    Fila 0 como ecuación en LaTeX, solo con los términos distintos de cero.
+    Ejemplo: 'Z - 3x_{1} - 5x_{2} + MR_{2} = 0'. El último elemento de la fila es el lado derecho.
+    """
     return latex_constraint(list(row[:-1]), "=", row[-1], mode, labels)
 
 
