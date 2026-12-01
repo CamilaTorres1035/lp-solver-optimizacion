@@ -1,6 +1,6 @@
 from fractions import Fraction
 
-from utils.formatting import latex_number, latex_var
+from utils.formatting import FRACTION_MODE, latex_number, latex_var
 
 
 """
@@ -10,20 +10,21 @@ from utils.formatting import latex_number, latex_var
 """
 
 
-def _latex_limit(value: Fraction | None, *, is_lower: bool) -> str:
+def _latex_limit(value: Fraction | None, *, is_lower: bool, number_format: str = FRACTION_MODE) -> str:
     """ Formatea el extremo de un rango """
     if value is None:
         return r"-\infty" if is_lower else r"+\infty"
-    return latex_number(value)
+    return latex_number(value, number_format)
 
 
 def _latex_interval(
     lower_limit: Fraction | None,
     upper_limit: Fraction | None,
+    number_format: str = FRACTION_MODE,
 ) -> str:
     """ Formatea el intervalo completo usando la función anterior"""
-    lower = _latex_limit(lower_limit, is_lower=True)
-    upper = _latex_limit(upper_limit, is_lower=False)
+    lower = _latex_limit(lower_limit, is_lower=True, number_format=number_format)
+    upper = _latex_limit(upper_limit, is_lower=False, number_format=number_format)
     return rf"[{lower},\ {upper}]"
 
 
@@ -34,6 +35,7 @@ def interpret_variable(
     objective_coefficient: Fraction,
     lower_limit: Fraction | None,
     upper_limit: Fraction | None,
+    number_format: str = FRACTION_MODE,
 ) -> str:
     """
         Recibe los datos que analyze() calculó para una variable: 
@@ -43,14 +45,14 @@ def interpret_variable(
     index = name[1:] if name.startswith("x") else name
     variable = latex_var(name)
     coefficient = rf"c_{{{index}}}"
-    interval = _latex_interval(lower_limit, upper_limit)
+    interval = _latex_interval(lower_limit, upper_limit, number_format)
 
     return (
         f"${coefficient} \\in {interval}$ sin que cambie la solución óptima. "
-        f"El valor final de ${variable}$ es ${latex_number(final_value)}$; "
+        f"El valor final de ${variable}$ es ${latex_number(final_value, number_format)}$; "
         f"su coeficiente actual es "
-        f"${coefficient}={latex_number(objective_coefficient)}$ y su costo "
-        f"reducido es ${latex_number(reduced_cost)}$."
+        f"${coefficient}={latex_number(objective_coefficient, number_format)}$ y su costo "
+        f"reducido es ${latex_number(reduced_cost, number_format)}$."
     )
 
 
@@ -63,6 +65,7 @@ def interpret_constraint(
     upper_limit: Fraction | None,
     slack: Fraction,
     is_active: bool,
+    number_format: str = FRACTION_MODE,
 ) -> str:
 
     """
@@ -72,14 +75,14 @@ def interpret_constraint(
     index = name[1:] if name.startswith("R") else name
     constraint = latex_var(name)
     rhs_symbol = rf"b_{{{index}}}"
-    interval = _latex_interval(lower_limit, upper_limit)
+    interval = _latex_interval(lower_limit, upper_limit, number_format)
 
     interpretation = (
         f"Si ${rhs_symbol}$ cambia dentro de ${interval}$, cada unidad "
-        f"adicional cambia $Z$ en ${latex_number(shadow_price)}$ "
+        f"adicional cambia $Z$ en ${latex_number(shadow_price, number_format)}$ "
         f"(precio sombra). La actividad final de ${constraint}$ es "
-        f"${latex_number(final_value)}$ y su lado derecho actual es "
-        f"${latex_number(rhs)}$."
+        f"${latex_number(final_value, number_format)}$ y su lado derecho actual es "
+        f"${latex_number(rhs, number_format)}$."
     )
 
     if is_active:
@@ -88,6 +91,6 @@ def interpret_constraint(
     return (
         interpretation
         + f" La restricción ${constraint}$ es inactiva: su holgura/exceso es "
-        f"${latex_number(slack)}$, no es limitante y su precio sombra es "
-        f"${latex_number(shadow_price)}$."
+        f"${latex_number(slack, number_format)}$, no es limitante y su precio sombra es "
+        f"${latex_number(shadow_price, number_format)}$."
     )
