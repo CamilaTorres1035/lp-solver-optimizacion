@@ -77,10 +77,15 @@ class TestSensitivityTab(unittest.TestCase):
         at.session_state["model"] = model
         at.session_state["model_defined"] = True
         at.session_state["solutions"] = {SolverMethod.GRAN_M: solution}
+        at.session_state["seccion_activa"] = ":material/query_stats: Sensibilidad"
         at.run()
 
         self.assertEqual(len(at.exception), 0)
-        tables = {tuple(frame.value.columns): frame.value for frame in at.dataframe}
+        sensibilidad = at.tabs[2]
+        tables = {
+            tuple(frame.value.columns): frame.value
+            for frame in sensibilidad.dataframe
+        }
         self.assertEqual(tuple(tables[VARIABLE_COLUMNS].shape), (size, len(VARIABLE_COLUMNS)))
         self.assertEqual(
             tuple(tables[CONSTRAINT_COLUMNS].shape),
@@ -113,11 +118,14 @@ class TestSensitivityTab(unittest.TestCase):
         at.session_state["model"] = model
         at.session_state["model_defined"] = True
         at.session_state["solutions"] = {SolverMethod.GRAN_M: solution}
+        at.session_state["seccion_activa"] = ":material/query_stats: Sensibilidad"
         at.run()
 
         self.assertEqual(len(at.exception), 0)
+
+        mensajes = [info.value for info in at.tabs[2].info]
         self.assertTrue(
-            any("no tiene una solución óptima" in message.value for message in at.info)
+            any("no tiene una solución óptima" in texto for texto in mensajes)
         )
 
 if __name__ == "__main__":
