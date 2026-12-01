@@ -12,7 +12,8 @@ from unittest import mock
 from streamlit.runtime.media_file_manager import MediaFileManager
 
 from domain.solver.solver_factory import SolverMethod
-from tests.presentation.test_solve_tab_apptest import _example_app, _solve_gran_m
+from streamlit.testing.v1 import AppTest
+from tests.presentation.test_solve_tab_apptest import _APP, _example_app, _solve_gran_m
 
 _TAB_RESOLVER = ":material/play_arrow: Resolver"
 _TAB_EXPORTAR = ":material/download: Exportar"
@@ -105,6 +106,27 @@ class TestExportTab(unittest.TestCase):
         self.assertEqual(stored.filename, "procedimiento_gran_m_paso_a_paso.pdf")
         self.assertEqual(len(at.session_state["pdf_cache"]), 1)   # la segunda descarga no regenera
 
+class TestGuardarJson(unittest.TestCase):
+    """HU-14: el botón de guardar JSON depende del modelo, no de la solución."""
+
+    def test_json_disponible_sin_resolver(self):
+        at = _go_to(_example_app("wyndor"), _TAB_EXPORTAR)   # confirmado, sin solución
+        self.assertFalse(at.exception)
+        botones = [b for b in at.get("download_button")
+                   if b.proto.label == "Guardar problema (JSON)"]
+        self.assertEqual(len(botones), 1)
+        self.assertFalse(botones[0].proto.disabled)
+        self.assertEqual(_download_buttons(at), [])          # el PDF sí exige resolver
+
+    def test_json_no_disponible_sin_modelo(self):
+        at = AppTest.from_file(_APP, default_timeout=60)
+        at.session_state["seccion_activa"] = _TAB_EXPORTAR
+        at.run()
+        self.assertFalse(at.exception)
+        botones = [b for b in at.get("download_button")
+                   if b.proto.label == "Guardar problema (JSON)"]
+        self.assertEqual(botones, [])
+        self.assertTrue(any("Confirma un modelo" in i.value for i in at.info))
 
 if __name__ == "__main__":
     unittest.main()

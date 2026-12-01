@@ -6,6 +6,8 @@ from application.use_cases.invalidate_results import (
     discard_stale_results,
     invalidate_results,
 )
+from application.use_cases.save_load_json import export_model_json, load_model_json
+from utils.examples import get_example
 
 
 def _state(model, fingerprint):
@@ -85,6 +87,20 @@ class TestDiscardStaleResults(unittest.TestCase):
                 discard_stale_results(state)
                 self.assertEqual(state, before)
 
+class TestContratoConModelTab(unittest.TestCase):
+    """El form de load_model_json debe tener la misma forma que LPExample.to_form()."""
+
+    def test_mismas_claves_que_to_form(self):
+        ex = get_example("wyndor")
+        form, errors = load_model_json(export_model_json(ex.to_model()).data)
+        self.assertEqual(errors, [])
+        referencia = ex.to_form()
+        self.assertEqual(set(form), set(referencia))                 # sense, n_variables, objective, constraints
+        self.assertEqual(len(form["objective"]), form["n_variables"])
+        self.assertEqual(len(form["constraints"]), len(referencia["constraints"]))
+        for fila, esperada in zip(form["constraints"], referencia["constraints"]):
+            self.assertEqual(set(fila), set(esperada))               # x1..xn, rel, rhs
+            self.assertTrue(all(isinstance(v, str) for v in fila.values()))
 
 if __name__ == "__main__":
     unittest.main()
