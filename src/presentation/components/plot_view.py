@@ -13,11 +13,12 @@ La figura contiene:
 """
 from fractions import Fraction
 import math
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Sequence, Tuple
 
 import plotly.graph_objects as go
 
 from domain.model.enums import OptimizationSense
+from application.result_tables import build_vertices_rows  # noqa: F401  (reexport)
 from domain.solver.solution import GraphicalResult
 from utils.formatting import (
     FRACTION_MODE,
@@ -85,28 +86,6 @@ def build_graphical_figure(
         template="plotly_white",
     )
     return fig
-
-
-def build_vertices_rows(
-    result: GraphicalResult, number_format: str = FRACTION_MODE
-) -> List[Dict[str, str]]:
-    """Filas de la tabla bajo la gráfica: coordenadas, FEV / no factible y Z (solo si es FEV)."""
-    optimal = set(result.optimal_vertices)
-    rows: List[Dict[str, str]] = []
-    for index, vertex in enumerate(result.vertices, start=1):
-        if vertex.is_feasible:
-            kind = "FEV (óptimo)" if vertex.point in optimal else "FEV"
-            z_text = format_number(vertex.z_value, number_format)
-        else:
-            kind, z_text = "No factible", "—"
-        rows.append({
-            "Vértice": f"V{index}",
-            "x₁": format_number(vertex.point[0], number_format),
-            "x₂": format_number(vertex.point[1], number_format),
-            "Tipo": kind,
-            "Z": z_text,
-        })
-    return rows
 
 
 # Trazas

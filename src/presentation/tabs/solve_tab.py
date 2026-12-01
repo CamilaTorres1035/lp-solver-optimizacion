@@ -52,7 +52,7 @@ from presentation.components.solution_view import (
 from presentation.components.tableau_view import legend_html, render_tableau_html
 from utils.formatting import FRACTION_MODE, format_number
 
-_METHOD_LABELS = {
+METHOD_LABELS = {
     SolverMethod.GRAFICO: "Gráfico",
     SolverMethod.GRAN_M: "Gran M",
 }
@@ -62,7 +62,8 @@ MODE_STEP_BY_STEP = "Paso a paso"
 _MODES = (MODE_DIRECT, MODE_STEP_BY_STEP)
 _MODE_KEY = "solve_mode"                 # clave del widget
 _MODE_CHOICE_KEY = "solve_mode_choice"   # valor que persiste (espejo, ver _render_mode_selector)
-
+_METHOD_KEY = "solve_method"                 # clave del widget
+_METHOD_CHOICE_KEY = "solve_method_choice"   # espejo que sobrevive a cambiar de pestaña
 
 # Render principal
 # ================
@@ -78,14 +79,20 @@ def render_solve_tab() -> None:
     model: LPModel = st.session_state.model
     number_format = st.session_state.get("number_format", FRACTION_MODE)
 
+    # Con pestañas perezosas este radio deja de dibujarse al visitar otra
+    # pestaña y Streamlit borra su estado: se guarda aparte y se copia antes de crearlo.
+    st.session_state[_METHOD_KEY] = st.session_state.get(
+        _METHOD_CHOICE_KEY, SolverMethod.GRAFICO
+    )
     method = st.radio(
         "Método de resolución",
-        options=list(_METHOD_LABELS),
-        format_func=lambda m: _METHOD_LABELS[m],
+        options=list(METHOD_LABELS),
+        format_func=lambda m: METHOD_LABELS[m],
         horizontal=True,
-        key="solve_method",
+        key=_METHOD_KEY,
+        on_change=_remember_method,
     )
-
+    
     # Aviso de n ≠ 2: aparece al seleccionar el método, no al resolver.
     graphical_not_applicable = (
         method == SolverMethod.GRAFICO and model.n_variables != 2
@@ -140,6 +147,8 @@ def _render_mode_selector(method: SolverMethod):
     )
     return st.session_state[_MODE_KEY]
 
+def _remember_method() -> None:
+    st.session_state[_METHOD_CHOICE_KEY] = st.session_state[_METHOD_KEY]
 
 def _remember_mode() -> None:
     st.session_state[_MODE_CHOICE_KEY] = st.session_state[_MODE_KEY]
