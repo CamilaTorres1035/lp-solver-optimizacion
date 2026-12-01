@@ -21,13 +21,14 @@ Decisiones:
   método, modo, formato). Si se pide el mismo PDF otra vez, no se regenera. invalidate_results la
   vacía cuando cambia el modelo (HU-05).
 
-Guardar el problema en JSON (HU-14) sigue pendiente.
+HU-14: descarga el modelo confirmado en JSON canónico (fracciones exactas), generado en memoria; disponible aunque no se haya resuelto.
 """
 import streamlit as st
 
 from application.pdf.document import document_file_name
 from application.pdf.math_layout import math_available
 from application.use_cases.export_pdf import export_pdf, pdf_cache_key
+from application.use_cases.save_load_json import export_model_json
 from domain.solver.solution import SolutionStatus
 from presentation.tabs.solve_tab import METHOD_LABELS, MODE_DIRECT, MODE_STEP_BY_STEP
 from utils.formatting import FRACTION_MODE
@@ -40,8 +41,7 @@ def render_export_tab() -> None:
     st.header("Exportar y guardar")
     _render_pdf_section()
     st.divider()
-    st.subheader("Guardar problema (JSON)")
-    st.info("Disponible cuando se implemente HU-14.", icon=":material/construction:")
+    _render_json_section()
 
 
 def _current_solutions() -> dict:
@@ -136,3 +136,19 @@ def _render_pdf_section() -> None:
         on_click="ignore", key="download_pdf",
     )
     st.caption("Se genera al pulsar el botón; con un modelo de 20×20 puede tardar unos segundos.")
+
+def _render_json_section() -> None:
+    st.subheader("Guardar problema (JSON)")
+    model = st.session_state.get("model")
+    if not st.session_state.get("model_defined") or model is None:
+        st.info("Confirma un modelo en la pestaña Definir Modelo para poder guardarlo.", icon=":material/info:")
+        return
+    
+    export_model = export_model_json(model)
+    
+    st.download_button(
+        "Guardar problema (JSON)", data=export_model.data, file_name=export_model.file_name,
+        mime="application/json", icon=":material/save:", key="download_json", on_click="ignore",
+    )
+    st.caption("Los coeficientes se guardan como texto exacto (p. ej. \"3/2\"). "
+               "El archivo se genera en memoria; nada se escribe en el servidor.")

@@ -22,6 +22,7 @@ import streamlit as st
 
 from application.use_cases.invalidate_results import invalidate_results
 from application.use_cases.validate_model import parse_fraction, validate_model
+from application.use_cases.save_load_json import load_model_json
 from utils.examples import LARGE_EXAMPLES, PUBLIC_EXAMPLES, get_example, list_all_examples
 from utils.formatting import FRACTION_MODE, latex_constraint, latex_objective, subscript
 
@@ -97,6 +98,27 @@ def _try_build_model(form: dict) -> tuple[bool, str, list[str]]:
 
     return True, "Modelo válido ✓", []
 
+_MAX_JSON_BYTES = 200_000   # un 20×20 pesa ~8 KB; defensa contra archivos absurdos
+
+def _process_json_upload(uploaded) -> None:
+    """Carga el JSON al borrador. Mismo flujo que cargar un ejemplo (HU-03/HU-05)"""
+    if uploaded.size > _MAX_JSON_BYTES:
+        st.error("El archivo supera 200 KB; no parece un problema de esta aplicación.",
+                 icon=":material/error:")
+        return
+    form, errors = load_model_json(uploaded.getvalue())
+    if errors:
+        with st.container(border=True):
+            st.error("Archivo inválido: no se modificó tu modelo.", icon=":material/error:")
+            for error in errors:
+                st.markdown(f"- {error}")
+        return
+    st.session_state.model_form = form
+    st.session_state["json_loaded_toast"] = uploaded.name   # feedback tras el rerun
+    st.session_state.form_version += 1   # resetea el uploader (mismo truco que los ejemplos)
+    _invalidate_results()
+    st.rerun()
+
 # Render principal
 # ================
 
@@ -112,6 +134,8 @@ def render_model_tab() -> None:
     - validación/confirmación
     """
     _ensure_form_state()
+    if name := st.session_state.pop("json_loaded_toast", None):
+        st.toast(f"Problema cargado desde {name}", icon=":material/upload_file:")
 
     form = st.session_state.model_form
     version = st.session_state.form_version
@@ -138,6 +162,30 @@ def render_model_tab() -> None:
             st.rerun()
     
     st.divider()
+    
+    _JSON_EXAMPLE = """{
+      "sentido": "max",
+      "objetivo": ["3", "5"],
+      "restricciones": [
+        {"coef": ["1", "0"], "rel": "<=", "rhs": "4"},
+        {"coef": ["0", "2"], "rel": ">=", "rhs": "12"}
+      ]
+    }"""
+    
+    st.subheader("Cargar problema (JSON)")
+    uploaded = st.file_uploader(
+        "Cargar problema desde JSON", type=["json"], accept_multiple_files=False,
+        key=f"json_uploader_{version}",
+        help="Formato del solver: sentido, objetivo y restricciones, con números como texto. "
+             "Se aceptan >=, ≥, ge, ==, coma decimal y fracciones (3/2).",
+    )
+    with st.expander("¿Qué formato acepta el archivo?"):
+        st.code(_JSON_EXAMPLE, language="json")
+        st.caption("**Estricto:** las claves del esqueleto y los números como texto. "
+               "**Tolerante:** notación de relaciones y sentido, coma o punto decimal, "
+               "fracciones. Las claves extra se ignoran. Máximo 200 KB.")
+    if uploaded is not None:
+        _process_json_upload(uploaded)
 
     # Tamaño del modelo
     st.subheader("Tamaño del modelo")
