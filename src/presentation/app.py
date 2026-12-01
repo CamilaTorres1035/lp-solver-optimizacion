@@ -67,8 +67,9 @@ if "sensitivity" not in st.session_state:
 discard_stale_results(st.session_state)
 
 # 4. Layout de Pestañas
-st.title("Solver de Programación Lineal")
+st.title(":material/calculate: Solver de Programación Lineal")
 st.caption("Define tu modelo, resuélvelo paso a paso con el método simplex y analiza la sensibilidad.")
+st.markdown("---")
 
 # --- Barra lateral ---
 if "number_format" not in st.session_state:

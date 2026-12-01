@@ -1,22 +1,27 @@
 """
-Pestaña "Definir Modelo" — HU-01.
+Pestaña "Definir Modelo" (HU-01; también HU-03 ejemplos y HU-14 cargar JSON).
 
-el formulario sigue este ciclo en CADA ejecución:
+Orden de la pantalla: cargar ejemplo -> cargar JSON -> tamaño -> función objetivo
+-> restricciones (una tarjeta cada una) -> validación y botón "Confirmar modelo".
 
-    1. LEER     -> se sincroniza el borrador con los valores de los widgets (st.session_state)
-    2. COMPARAR -> si algo cambió, se actualiza el borrador y se invalida el modelo confirmado
-    3. PINTAR   -> se dibujan widgets y vistas previas con el borrador ya actualizado
-    4. VALIDAR  -> validate_model() decide si se muestra el botón de confirmar o la lista de errores
+Streamlit re-ejecuta todo el script en cada interacción, así que cada ejecución sigue
+el ciclo:
+    1. LEER     : se copian los valores de los widgets al borrador.
+    2. COMPARAR : si algo cambió, se actualiza el borrador y se invalida el modelo
+                  confirmado (HU-05), para no resolver un modelo desactualizado.
+    3. PINTAR   : se dibujan widgets y vistas previas LaTeX con el borrador al día.
+    4. VALIDAR  : validate_model decide si se ofrece "Confirmar" o la lista de errores.
 
-- st.session_state.model_form : borrador editable. Guarda TEXTO crudo (lo que el usuario escribe, p. ej. "3/2" o "1,5"), nunca números ya convertidos.
-- st.session_state.model: modelo de dominio ya validado. Solo existe tras pulsar "Confirmar modelo". Cualquier edición posterior lo invalida (ver _invalidate_results) para que no se resuelva un modelo desactualizado
-- `form_version`: Streamlit recuerda el valor de un widget por su `key`; el argumento `value=` solo se usa la PRIMERA vez que esa key aparece. Cuando cambia el número de variables hay que reconstruir todos los campos con valores nuevos, así que todas las keys incluyen `form_version`. Al incrementarlo, Streamlit trata los widgets como nuevos y respeta los valores del borrador
+Estado (st.session_state):
+- model_form    : borrador editable. Guarda TEXTO crudo ("3/2", "1,5"), nunca números.
+- model         : LPModel ya validado; solo existe tras pulsar "Confirmar".
+- form_version  : Streamlit recuerda un widget por su key y `value=` solo cuenta la
+                  primera vez. Todas las keys incluyen form_version; al subirlo
+                  (ejemplo, JSON, cambio de n) los widgets se recrean con los datos
+                  nuevos del borrador.
 
-Estructura del archivo
-- Helpers de formato          : convierten texto a vista previa en LaTeX
-- Render principal            : render_model_tab(), la función pública
-- Render de restricciones     : una "tarjeta" por restricción
-- Helpers de estado           : inicializar, redimensionar, confirmar, invalidar
+Layout: los coeficientes van en bloques de máximo 6 por fila (chunk_indices), así un
+modelo de 20 variables se edita sin desplazamiento horizontal.
 """
 import streamlit as st
 
@@ -491,9 +496,8 @@ def _confirm_model(form: dict) -> None:
 
 def _load_example(key: str) -> None:
     """
-    Carga un ejemplo precargado en el borrador del formulario
-    
-    Sobrescribe el borrador actual y fuerza una nueva versión para regenerar las keys de los widgets, asegurando que Streamlit renderice los nuevos campos correctamente
+    Copia el ejemplo `key` al borrador. No sube form_version ni invalida resultados:
+    eso lo hace quien llama (render_model_tab) justo después, para recrear los widgets.
     """
     st.session_state.model_form = get_example(key).to_form()
 

@@ -1,19 +1,23 @@
 """
-Método gráfico para modelos de exactamente 2 variables — HU-04.
+Método gráfico para modelos de exactamente 2 variables (HU-04; casos HU-10).
 
-Cómo se resuelve:
-  1. Se intersectan de a pares las rectas frontera (incluidos los ejes). Cada
-     intersección es una "solución en un vértice"
-  2. Cada vértice se clasifica: FEV (factible) o no factible
-  3. La solución óptima, si existe, está en un vértice FEV, así que se evalúa Z en los FEV y se escoge el mejor
-  4. Si la región es abierta se revisa si Z mejora indefinidamente al alejarse por ella (problema no acotado). Una región abierta NO implica, por sí sola, un problema no acotado
+Pasos de solve():
+  1. Vértices : se intersectan de a pares las rectas frontera (incluidos los ejes).
+  2. Clasificación : cada vértice es FEV (cumple todas las restricciones y x >= 0) o no factible.
+  3. Región abierta : _open_region_directions busca direcciones por las que la región
+     continúa. Una región abierta NO implica problema no acotado.
+  4. Resultado, exactamente uno de tres:
+       - sin FEV                          -> NO_FACTIBLE (región vacía)
+       - Z mejora en alguna dirección     -> NO_ACOTADA
+       - en otro caso                     -> OPTIMA: se evalúa Z en los FEV y se toma el mejor.
 
-Decisiones aprobadas:
-- Se muestran todos los vértices óptimos detectados
-- Si hay dos extremos óptimos, se informa el segmento con infinitos óptimos
-- values/alt_values siguen el orden lexicográfico de los vértices; el orden no es semántico (Gran M usa el orden del símplex)
-- Si la función objetivo es constante, se muestra nota y no se dibuja segmento
-- Si Z permanece constante a lo largo de una semirrecta de la región, se informa que hay infinitos óptimos (ej.: Max x1; x1 <= 4)
+Detalles aprobados:
+- Si dos o más vértices empatan: óptimos múltiples; se informa el segmento A–B (alt_values).
+- Si Z es constante en una semirrecta de la región: infinitos óptimos (nota).
+- Función objetivo constante: nota y sin segmento.
+- values/alt_values siguen el orden lexicográfico de los vértices (el orden no es semántico).
+- Toda la aritmética es Fraction; la geometría que se dibuja viene ya calculada en
+  GraphicalResult (la UI y el PDF solo convierten a float).
 """
 from fractions import Fraction
 from typing import List, Optional, Sequence, Tuple

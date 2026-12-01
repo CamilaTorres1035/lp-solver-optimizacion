@@ -1,14 +1,16 @@
 """
-Ejemplos precargados de problemas de Programación Lineal
+Ejemplos precargados (HU-03).
 
-Las listas siguen separadas por origen:
-- PUBLIC_EXAMPLES: problemas clásicos reconocibles (Wyndor, dieta, Beale...)
-- RUBRIC_EXAMPLES: los casos de la rúbrica de la asignatura
-- ALL_EXAMPLES: unión de ambas
+Tres grupos, que el selector de model_tab muestra con el prefijo indicado:
+- PUBLIC_EXAMPLES -> "Clásicos": Wyndor y sus variantes (igualdad, no factible, no
+  acotado, óptimos múltiples, empate al entrar), dieta (Min con <=, = y >=) y Beale (ciclado).
+- RUBRIC_EXAMPLES -> "Rúbrica": los 7 de la rúbrica más ejemplo_2x4 y sensibilidad_con_ge.
+- LARGE_EXAMPLES  -> "Grandes": 10×10, 15×15 y 20×20 generados con semilla fija
+  (generate_large_example, un LCG propio: mismo resultado en cualquier versión de Python).
 
-La UI muestra las dos listas agrupadas ("Clásicos" / "Rúbrica"), porque los
-criterios de HU-06 y HU-10 piden resolver y demostrar todos los ejemplos.
-La separación se conserva para las pruebas y para etiquetar el selector.
+ALL_EXAMPLES es la unión y get_example(key) busca en todos. Todo ejemplo pasa por
+validate_model_form (LPExample.to_model), el mismo camino que la entrada manual,
+así que un ejemplo nunca puede producir un modelo que el formulario rechazaría.
 """
 from dataclasses import dataclass
 from typing import Tuple
@@ -69,8 +71,8 @@ def _lcg_next(state: int) -> int:
 
 def generate_large_example(n: int, m: int, seed: int) -> LPExample:
     """
-    Genera un modelo determinista con n variables y m restricciones.
-    Usa un LCG propio para no depender de la versión de Python.
+    Genera un modelo determinista, factible y acotado con n variables y m restricciones.
+    Construye las restricciones alrededor de un punto testigo x* >= 0.
     """
     state = seed
 
@@ -79,15 +81,41 @@ def generate_large_example(n: int, m: int, seed: int) -> LPExample:
         state = _lcg_next(state)
         return lo + state % (hi - lo + 1)
 
-    objective = tuple(str(rand(-5, 5) or 1) for _ in range(n))
+    # 1. Punto testigo factible x* >= 1
+    feasible_x = [rand(1, 5) for _ in range(n)]
 
+    objective = tuple(str(rand(-5, 5) or 1) for _ in range(n))
     constraints = []
-    for _ in range(m):
-        coeffs = tuple(str(rand(-3, 3)) for _ in range(n))
-        r = rand(0, 9)
-        rel = "<=" if r < 6 else (">=" if r < 8 else "=")
-        rhs = str(rand(1, 20))
-        constraints.append(ConstraintExample(coeffs, rel, rhs))
+
+    for i in range(m):
+        # La primera restricción tiene coeficientes >= 1 y relación <=
+        # Esto acota todas las variables (sum a_j x_j <= rhs, x_j >= 0) y evita modelos no acotados.
+        if i == 0:
+            coeffs_int = [rand(1, 3) for _ in range(n)]
+            rel = "<="
+        else:
+            coeffs_int = [rand(-3, 3) for _ in range(n)]
+            # Evitar filas completamente nulas
+            if all(c == 0 for c in coeffs_int):
+                coeffs_int[rand(0, n - 1)] = 1
+
+            r = rand(0, 9)
+            rel = "<=" if r < 6 else (">=" if r < 8 else "=")
+
+        # 2. Evaluar A_i * x*
+        lhs_val = sum(c * x for c, x in zip(coeffs_int, feasible_x))
+
+        # 3. Ajustar rhs para que x* satisfaga la restricción
+        slack = rand(0, 10)
+        if rel == "=":
+            rhs_val = lhs_val
+        elif rel == "<=":
+            rhs_val = lhs_val + slack
+        else:  # ">="
+            rhs_val = lhs_val - slack
+
+        coeffs = tuple(str(c) for c in coeffs_int)
+        constraints.append(ConstraintExample(coeffs, rel, str(rhs_val)))
 
     key = f"grande_{n}x{m}"
     return LPExample(
@@ -95,15 +123,14 @@ def generate_large_example(n: int, m: int, seed: int) -> LPExample:
         name=f"Modelo grande {n}×{m}",
         description=(
             f"Generado determinísticamente (semilla {seed}) con "
-            f"{n} variables y {m} restricciones (≤, ≥ e =)."
+            f"{n} variables y {m} restricciones (≤, ≥ e =). Factible y acotado."
         ),
         sense="max",
         objective=objective,
         constraints=tuple(constraints),
     )
 
-# EJEMPLOS PÚBLICOS (se muestran en la UI)
-# Problemas clásicos reconocibles en el ámbito de investigación de operaciones
+# EJEMPLOS CLÁSICOS (grupo "Clásicos" del selector)
 
 PUBLIC_EXAMPLES: Tuple[LPExample, ...] = (
     LPExample(
@@ -231,8 +258,7 @@ PUBLIC_EXAMPLES: Tuple[LPExample, ...] = (
 )
 
 
-# EJEMPLOS DE RÚBRICA (solo para pruebas internas del equipo)
-# Se muestran en la UI bajo el grupo "Rúbrica" (HU-06 / HU-10)
+# EJEMPLOS DE RÚBRICA (grupo "Rúbrica": criterios de HU-06 y HU-10, más dos de apoyo)
 
 RUBRIC_EXAMPLES: Tuple[LPExample, ...] = (
     LPExample(
@@ -342,26 +368,26 @@ RUBRIC_EXAMPLES: Tuple[LPExample, ...] = (
     ),
 )
 
-# EJEMPLOS GRANDES (Sprint 3, sección 7.3)
+# EJEMPLOS GRANDES (grupo "Grandes": prueba de escala 20×20, sección 7.3)
 LARGE_EXAMPLES: Tuple[LPExample, ...] = (
     generate_large_example(10, 10, 42),
     generate_large_example(15, 15, 42),
     generate_large_example(20, 20, 42),
 )
 
-# UNIÓN (solo para tests que necesitan recorrer todos)
+# UNIÓN: la usan el selector y las pruebas que recorren todos los ejemplos
 
 ALL_EXAMPLES: Tuple[LPExample, ...] = PUBLIC_EXAMPLES + RUBRIC_EXAMPLES + LARGE_EXAMPLES
 
 # Funciones públicas
 
 def list_public_examples() -> Tuple[LPExample, ...]:
-    """Devuelve los ejemplos que se muestran en la UI"""
+    """Solo el grupo "Clásicos" (el selector de la app usa list_all_examples)."""
     return PUBLIC_EXAMPLES
 
 
 def list_all_examples() -> Tuple[LPExample, ...]:
-    """Devuelve todos los ejemplos (públicos + rúbrica), para tests"""
+    """Clásicos + rúbrica + grandes: lo que ofrece el selector y recorren las pruebas."""
     return ALL_EXAMPLES
 
 

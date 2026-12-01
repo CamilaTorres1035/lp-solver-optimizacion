@@ -195,6 +195,11 @@ def _current_solution(model: LPModel, method: SolverMethod):
 def _render_graphical_result(
     solution: Solution, model: LPModel, number_format: str
 ) -> None:
+    """
+    HU-04: estado, valores óptimos y notas, figura Plotly (escala 1:1), tabla de
+    vértices (FEV / no factible, con Z) y holguras. No calcula geometría: todo sale de
+    solution.graphical.
+    """
     _render_status_banner(solution)
 
     if solution.status == SolutionStatus.OPTIMA:
