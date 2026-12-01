@@ -128,9 +128,16 @@ def render_solve_tab() -> None:
 
 def _render_mode_selector(method: SolverMethod):
     """
-    Selector Directa / Paso a paso (HU-15). Devuelve el modo, o None en el gráfico.
+    Selector Directa / Paso a paso (HU-15).
 
-    Streamlit borra el estado de un widget que deja de dibujarse; como el selector se oculta con el método gráfico, el valor elegido se guarda aparte (`solve_mode_choice`) y se copia al widget antes de crearlo. Por defecto: Paso a paso.
+    Devuelve el modo elegido, o None con el método gráfico (que no tiene iteraciones y por eso no
+    muestra el selector).
+
+    Por qué hay dos claves (patrón "espejo"): Streamlit borra el valor de un widget cuando deja de
+    dibujarse. Como este selector se oculta al elegir el método gráfico, al volver a Gran M el usuario
+    perdería su elección. Por eso el valor se guarda aparte en solve_mode_choice (que Streamlit no
+    borra) y se copia al widget justo antes de crearlo; el callback _remember_mode lo actualiza cuando
+    el usuario cambia de opción. Por defecto: Paso a paso.
     """
     if method == SolverMethod.GRAFICO:
         return None
@@ -151,6 +158,7 @@ def _remember_method() -> None:
     st.session_state[_METHOD_CHOICE_KEY] = st.session_state[_METHOD_KEY]
 
 def _remember_mode() -> None:
+    """Callback del selector de modo: guarda la elección en la clave que persiste (ver arriba)."""
     st.session_state[_MODE_CHOICE_KEY] = st.session_state[_MODE_KEY]
 
 
@@ -228,8 +236,13 @@ def _render_simplex_result(
     solution: Solution, model: LPModel, number_format: str, mode
 ) -> None:
     """
-    Resultado de Gran M (HU-15). Los dos modos terminan con la MISMA función
-    `_render_final_solution`, así la solución final es idéntica en ambos.
+    Resultado de Gran M (HU-15).
+
+    - Paso a paso: aviso del estado, forma estándar, iteraciones (navegación + tableau + justificación)
+      y la solución final.
+    - Directa: aviso del estado y la solución final.
+    Los dos modos terminan con la MISMA función _render_final_solution, así la solución final es
+    idéntica en ambos. Cambiar de modo solo vuelve a dibujar: no vuelve a resolver.
     """
     _render_status_banner(solution)
     if mode == MODE_STEP_BY_STEP and solution.steps:
@@ -257,12 +270,18 @@ _MAX_VISIBLE_EQUATIONS = 8   # con más ecuaciones la forma estándar va en un e
 
 
 def _minimize(model: LPModel) -> bool:
+    """True si el modelo es de minimización (cambia cómo se muestran Z y la fila 0)."""
     return model.sense == OptimizationSense.MINIMIZE
 
 
 def _render_standard_form(first_step: Step, model: LPModel, number_format: str) -> None:
     """
-    Forma estándar en viñetas con LaTeX (decisión 13): ecuaciones aumentadas, restricciones multiplicadas por −1 y fila 0 (inicial y preparada) solo con términos distintos de cero. Con más de 8 ecuaciones va en un expansor para no desplazar las iteraciones
+    Forma estándar en viñetas con LaTeX (decisión 13): ecuaciones aumentadas, restricciones
+    multiplicadas por −1 y fila 0 (inicial y preparada), solo con términos distintos de cero.
+    El texto lo arma application/step_description.describe_standard_form.
+
+    Con más de 8 ecuaciones va dentro de un expansor (plegado) para que no empuje las iteraciones muy
+    abajo en la página; con 8 o menos se muestra en un recuadro.
     """
     st.subheader("Forma estándar")
     lines = "\n".join(describe_standard_form(first_step, _minimize(model), number_format))
@@ -276,9 +295,12 @@ def _render_standard_form(first_step: Step, model: LPModel, number_format: str) 
 
 
 def _render_iterations(solution: Solution, model: LPModel, number_format: str) -> None:
-    """Navegación (HU-08) y la iteración elegida: tableau resaltado y justificación (HU-09)."""
+    """
+    Sección "Iteraciones": los controles de navegación (HU-08) y, para la iteración elegida, su título,
+    el tableau resaltado con la leyenda de colores y la justificación del pivote en viñetas (HU-09).
+    """
     st.subheader("Iteraciones")
-    index = render_navigator(len(solution.steps))
+    index = render_navigator(len(solution.steps))   # iteración que eligió el usuario
     step = solution.steps[index]
 
     view = build_tableau_view(
@@ -329,7 +351,10 @@ def _render_optimal_values(solution: Solution, number_format: str) -> None:
 
 
 def _render_vector(values, number_format: str) -> None:
-    """Con 6 variables o menos, el vector en LaTeX (salta de línea, no se corta); con más, una tabla de dos columnas (HU-15)."""
+    """
+    Vector solución (HU-15): con 6 variables o menos, en LaTeX (cada variable es una fórmula aparte,
+    así el texto salta de línea y no se corta); con más, una tabla de dos columnas (Variable, Valor).
+    """
     if uses_table(values):
         st.dataframe(build_solution_rows(values, number_format), hide_index=True, width="stretch")
     else:

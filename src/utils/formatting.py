@@ -48,6 +48,7 @@ def format_value(value: Union[int, Fraction, ValorM], mode: str = FRACTION_MODE)
     if b == 0:
         return format_number(a, mode)
 
+    # Término de la M: "M" si el coeficiente es ±1; si no, "2M", "1.1M" o "11/10 M"
     magnitude = abs(b)
     if magnitude == 1:
         m_term = "M"
@@ -108,22 +109,32 @@ def format_constraint(
 
 # LaTeX (decisión 12)
 # ===================
-# Funciones puras: reciben números ya convertidos (Fraction / ValorM), nunca el
-# texto que escribió el usuario, así que no hay nada que escapar. Se muestran
-# con st.latex o con $...$ dentro de st.markdown / st.info (KaTeX). Las celdas
-# del tableau, Plotly y st.dataframe siguen en texto plano.
+# Funciones puras que devuelven texto en LaTeX (sin los $). Reciben números ya
+# convertidos (Fraction / ValorM), nunca el texto que escribió el usuario, así que
+# no hay nada que escapar. En la pantalla se muestran con st.latex o con $...$
+# dentro de st.markdown / st.info (Streamlit usa KaTeX); el PDF las convierte con
+# application/pdf/math_layout. Las celdas del tableau, Plotly y st.dataframe
+# siguen en texto plano (no entienden LaTeX).
+#
+# Recordatorio de LaTeX: \frac{a}{b} es una fracción, x_{1} un subíndice, \le y
+# \ge son ≤ y ≥, y \text{...} escribe texto normal dentro de una fórmula.
 
+# Símbolo de relación en LaTeX (acepta tanto "<=" como "≤")
 _LATEX_RELATION = {
     "<=": r"\le", ">=": r"\ge", "=": "=",
     "≤": r"\le", "≥": r"\ge",
 }
 MAX_INLINE_TERMS = 8   # con más términos la expresión se parte en líneas
-TERMS_PER_LINE = 6
+TERMS_PER_LINE = 6     # términos por línea cuando se parte
 UNKNOWN = r"\text{?}"   # coeficiente que aún no es un número válido (vista previa)
 
 
 def latex_number(value, mode: str = FRACTION_MODE) -> str:
-    """3/2 -> '\\frac{3}{2}', -3/2 -> '-\\frac{3}{2}', 4 -> '4'. Decimal: '1.5'."""
+    """
+    Un número en LaTeX.
+    Fracción: 3/2 -> '\\frac{3}{2}', -3/2 -> '-\\frac{3}{2}' (el signo va fuera), 4 -> '4'.
+    Decimal: 3/2 -> '1.5' (igual que format_number).
+    """
     value = Fraction(value)
     if mode == DECIMAL_MODE or value.denominator == 1:
         return format_number(value, mode)
@@ -132,7 +143,10 @@ def latex_number(value, mode: str = FRACTION_MODE) -> str:
 
 
 def latex_value(value, mode: str = FRACTION_MODE) -> str:
-    """Como latex_number, pero acepta ValorM con la M primero: '-\\frac{11}{10}M + \\frac{2}{5}'."""
+    """
+    Como latex_number, pero también acepta ValorM (a + bM, de la fila 0 del Gran M), con la M primero
+    como en clase. Ejemplos: '2M + 3', '-M', '-\\frac{11}{10}M + \\frac{2}{5}'.
+    """
     if not isinstance(value, ValorM):
         return latex_number(value, mode)
     a, b = value.constant, value.m_coeff
@@ -149,13 +163,17 @@ def latex_value(value, mode: str = FRACTION_MODE) -> str:
 
 
 def latex_var(name: str) -> str:
-    """'x12' -> 'x_{12}', 'S3' -> 'S_{3}', 'Z' -> 'Z'. Siempre con llaves (x_12 se rompería)."""
+    """
+    Nombre de variable con subíndice: 'x12' -> 'x_{12}', 'S3' -> 'S_{3}', 'Z' -> 'Z'.
+    Separa las letras del número final. Siempre usa llaves: sin ellas, 'x_12' se leería como x₁2.
+    """
     letters = name.rstrip("0123456789")
     digits = name[len(letters):]
     return f"{letters}_{{{digits}}}" if letters and digits else name
 
 
 def _is_negative(value) -> bool:
+    """True si el valor es negativo; para ValorM compara a + bM con 0 (M se toma como muy grande)."""
     if isinstance(value, ValorM):
         return value < ValorM(0)
     return Fraction(value) < 0
@@ -163,9 +181,14 @@ def _is_negative(value) -> bool:
 
 def _latex_terms(coefficients, names, mode: str) -> list:
     """
-    Términos con su signo: ['3x_{1}', '- x_{2}', '+ MR_{2}', ...].
-    Omite los 0 y el coeficiente ±1. Un ValorM con M y parte numérica va entre
-    paréntesis. None = coeficiente desconocido (texto inválido en la vista previa).
+    Convierte coeficientes y nombres en términos con su signo: ['3x_{1}', '- x_{2}', '+ MR_{2}', ...].
+
+    Reglas (forma compacta, como se escribe a mano):
+    - Los coeficientes 0 se omiten.
+    - El coeficiente 1 no se escribe: 'x_{2}' y no '1x_{2}'.
+    - El primer término lleva el signo pegado ('-x_{1}'); los demás, separado ('- x_{2}', '+ x_{3}').
+    - Un ValorM con M y parte numérica va entre paréntesis: '\\left(M + 2\\right)x_{1}'.
+    - None = coeficiente desconocido (texto todavía inválido en la vista previa del formulario): '?x_{1}'.
     """
     terms = []
     for coefficient, name in zip(coefficients, names):
@@ -193,7 +216,13 @@ def _latex_terms(coefficients, names, mode: str) -> list:
 
 
 def _join_terms(terms: list, tail: str = "") -> str:
-    """Une los términos; con más de MAX_INLINE_TERMS los parte en líneas de TERMS_PER_LINE con aligned."""
+    """
+    Une los términos en una expresión y le agrega `tail` al final (por ejemplo ' \\le 4').
+
+    Con más de MAX_INLINE_TERMS (8) términos, la expresión no cabría en una línea de la pantalla: se
+    parte en líneas de TERMS_PER_LINE (6) términos con el entorno aligned de LaTeX (las líneas se
+    separan con \\\\ y se alinean en el &). Sin términos, la expresión es '0'.
+    """
     if not terms:
         terms = ["0"]
     if len(terms) <= MAX_INLINE_TERMS:
@@ -206,17 +235,25 @@ def _join_terms(terms: list, tail: str = "") -> str:
 
 
 def _default_names(n: int) -> list:
+    """Nombres por defecto de las variables de decisión: ['x1', 'x2', ..., 'xn']."""
     return [f"x{i}" for i in range(1, n + 1)]
 
 
 def latex_linear_expression(coefficients, mode: str = FRACTION_MODE, names=None) -> str:
-    """'3x_{1} - x_{2} + \\frac{1}{2}x_{4}'. `names` por defecto: x1..xn."""
+    """
+    Expresión lineal en LaTeX: [3, -1, 0, 1/2] -> '3x_{1} - x_{2} + \\frac{1}{2}x_{4}'.
+    `names` son los nombres de las variables; por defecto x1..xn.
+    """
     names = names or _default_names(len(coefficients))
     return _join_terms(_latex_terms(coefficients, names, mode))
 
 
 def latex_constraint(coefficients, relation: str, rhs, mode: str = FRACTION_MODE, names=None) -> str:
-    """'x_{1} + 2x_{2} \\le 4'. `relation`: '<=', '>=', '=' (o ≤, ≥). rhs None -> '?'."""
+    """
+    Restricción en LaTeX: ([1, 2], '<=', 4) -> 'x_{1} + 2x_{2} \\le 4'.
+    `relation` puede ser '<=', '>=', '=' (o ≤, ≥). Si el lado derecho aún no es válido (None), se
+    muestra '?'. `names` permite usar otras variables (holguras, artificiales) en la forma estándar.
+    """
     names = names or _default_names(len(coefficients))
     symbol = _LATEX_RELATION.get(relation, relation)
     right = UNKNOWN if rhs is None else latex_value(rhs, mode)
@@ -224,7 +261,10 @@ def latex_constraint(coefficients, relation: str, rhs, mode: str = FRACTION_MODE
 
 
 def latex_objective(sense: str, coefficients, mode: str = FRACTION_MODE) -> str:
-    """'\\text{Max } Z = 3x_{1} + 5x_{2}'. `sense`: 'max' o 'min'."""
+    """
+    Función objetivo en LaTeX: ('max', [3, 5]) -> '\\text{Max } Z = 3x_{1} + 5x_{2}'.
+    `sense` puede ser 'max'/'maximizar' o 'min'/'minimizar' (solo se mira cómo empieza).
+    """
     label = "Max" if str(sense).lower().startswith("max") else "Min"
     terms = _latex_terms(coefficients, _default_names(len(coefficients)), mode)
     return rf"\text{{{label} }} Z = " + _join_terms(terms)

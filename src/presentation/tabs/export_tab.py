@@ -1,11 +1,25 @@
 """
 Pestaña "Exportar y guardar".
 
-HU-13: descarga del procedimiento en PDF, generado en memoria (nunca en disco).
-- Se elige qué resultado exportar (si se resolvió con más de un método) y, en Gran M, si el PDF lleva el paso a paso o solo el resultado. Los números siguen el selector Fracción/Decimal de la barra lateral.
-- El PDF se genera AL PULSAR el botón (st.download_button acepta una función, que Streamlit ejecuta en un hilo aparte), así un 20×20 no hace lenta la página en cada interacción.
-- Si la solución es óptima, el PDF agrega el análisis de sensibilidad (HU-11/12); se reutiliza el de la pestaña Sensibilidad si ya se calculó.
-- Caché en `st.session_state.pdf_cache` con la clave (huella del modelo, método, modo, formato); `invalidate_results` la vacía cuando cambia el modelo (HU-05).
+HU-13: descargar el procedimiento en PDF, generado en memoria (nunca se guarda en el disco).
+
+Qué ve el usuario:
+- Si todavía no resolvió el modelo: un aviso para que lo resuelva primero.
+- Si lo resolvió con los dos métodos: un selector para elegir cuál exportar.
+- En Gran M: un selector de contenido, Paso a paso o Directa (empieza con el modo que usó en Resolver).
+  En el método gráfico no hay selector: el PDF lleva la figura.
+- Un texto que dice qué incluye el PDF y el botón "Descargar PDF".
+Los números siguen el selector Fracción/Decimal de la barra lateral.
+
+Decisiones:
+- El PDF se genera AL PULSAR el botón, no cada vez que se dibuja la página. st.download_button acepta
+  una función en lugar de los datos, y Streamlit la ejecuta solo al hacer clic, en un hilo aparte.
+  Así un 20×20 no vuelve lenta la página en cada interacción.
+- Si la solución es óptima, el PDF agrega el análisis de sensibilidad (HU-11/12); se reutiliza el de la
+  pestaña Sensibilidad si ya se calculó.
+- Caché: st.session_state.pdf_cache guarda los PDF ya generados con la clave (huella del modelo,
+  método, modo, formato). Si se pide el mismo PDF otra vez, no se regenera. invalidate_results la
+  vacía cuando cambia el modelo (HU-05).
 
 HU-14: descarga el modelo confirmado en JSON canónico (fracciones exactas), generado en memoria; disponible aunque no se haya resuelto.
 """
@@ -19,10 +33,11 @@ from domain.solver.solution import SolutionStatus
 from presentation.tabs.solve_tab import METHOD_LABELS, MODE_DIRECT, MODE_STEP_BY_STEP
 from utils.formatting import FRACTION_MODE
 
-_CONTENT_OPTIONS = (MODE_STEP_BY_STEP, MODE_DIRECT)
+_CONTENT_OPTIONS = (MODE_STEP_BY_STEP, MODE_DIRECT)   # opciones del selector "Contenido"
 
 
 def render_export_tab() -> None:
+    """Dibuja la pestaña completa: la sección del PDF y la de JSON (pendiente)."""
     st.header("Exportar y guardar")
     _render_pdf_section()
     st.divider()
@@ -30,7 +45,13 @@ def render_export_tab() -> None:
 
 
 def _current_solutions() -> dict:
-    """Soluciones del modelo vigente (las desactualizadas no se exportan, HU-05)."""
+    """
+    Soluciones del modelo actual, como {método: solución}.
+
+    Una solución guarda la huella (hash) del modelo con el que se calculó. Si el usuario cambió el
+    modelo después, la huella ya no coincide y esa solución está desactualizada: no se ofrece para
+    exportar (HU-05).
+    """
     state = st.session_state
     model = state.get("model")
     if model is None:
@@ -40,6 +61,7 @@ def _current_solutions() -> dict:
 
 
 def _render_pdf_section() -> None:
+    """Sección "Procedimiento en PDF": selectores, descripción, avisos y botón de descarga."""
     st.subheader("Procedimiento en PDF")
     solutions = _current_solutions()
     if not solutions:
@@ -47,6 +69,7 @@ def _render_pdf_section() -> None:
                 icon=":material/info:")
         return
 
+    # 1. Qué resultado exportar (solo se pregunta si hay más de uno)
     methods = list(solutions)
     if len(methods) > 1:
         method = st.radio("Resultado a exportar", methods, horizontal=True, key="export_method",
@@ -56,6 +79,7 @@ def _render_pdf_section() -> None:
     solution = solutions[method]
     label = METHOD_LABELS.get(method, method.name)
 
+    # 2. Contenido (solo en Gran M). Arranca con el modo que el usuario eligió en Resolver
     mode = None
     if solution.graphical is None:
         preferred = st.session_state.get("solve_mode_choice", MODE_STEP_BY_STEP)
@@ -66,6 +90,7 @@ def _render_pdf_section() -> None:
                                    if m == MODE_STEP_BY_STEP else "Directa: solo el resultado"),
         )
 
+    # 3. Texto que dice qué incluye el PDF, según el método, el modo y el estado
     number_format = st.session_state.get("number_format", FRACTION_MODE)
     included = ["el modelo"]
     if solution.graphical is not None:
@@ -83,18 +108,28 @@ def _render_pdf_section() -> None:
                    "sin la figura del método gráfico. Instálalo con `pip install -r requirements.txt`.",
                    icon=":material/warning:")
 
+    # 4. Botón de descarga. Todo lo que necesita build() se toma AQUÍ, en el hilo de la página,
+    # porque build() corre después en otro hilo donde no se debe usar st.session_state
     model = st.session_state.model
     sensitivity = st.session_state.get("sensitivity")   # None: export_pdf la calcula al generar
     cache = st.session_state.setdefault("pdf_cache", {})
     key = pdf_cache_key(solution, method.name, mode, number_format)
 
     def build() -> bytes:
-        # Corre en un hilo aparte al pulsar el botón: no usa comandos de Streamlit, solo datos ya capturados
+        """
+        Genera el PDF (o lo toma de la caché) y devuelve sus bytes.
+
+        Streamlit la ejecuta en un hilo aparte al pulsar el botón, por eso no usa comandos de Streamlit:
+        solo los datos que se tomaron arriba (model, solution, cache...). Es una "clausura": recuerda
+        esas variables aunque se ejecute después.
+        """
         if key not in cache:
             cache[key] = export_pdf(model, solution, method_label=label, mode=mode,
                                     number_format=number_format, sensitivity=sensitivity).data
         return cache[key]
 
+    # data=build (la función, sin llamarla): Streamlit la ejecuta solo al hacer clic.
+    # on_click="ignore": descargar no vuelve a ejecutar la página.
     st.download_button(
         "Descargar PDF", data=build, file_name=document_file_name(label, mode),
         mime="application/pdf", icon=":material/picture_as_pdf:", type="primary",

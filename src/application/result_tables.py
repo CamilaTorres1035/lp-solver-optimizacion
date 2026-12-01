@@ -1,16 +1,25 @@
 """
-Filas de las tablas de resultados, compartidas por la pantalla (presentation) y el PDF (application/pdf), para que ambos muestren exactamente lo mismo.
+Filas de las tablas de resultados. Las usan la pantalla (presentation) y el PDF (application/pdf), así
+los dos muestran exactamente lo mismo.
 
-- build_slack_rows    : holgura o exceso de cada restricción (HU-15)
-- build_solution_rows : vector solución en tabla (Variable, Valor) cuando n > 6
-- latex_solution_vector / uses_table : vector en LaTeX cuando n <= 6
-- build_vertices_rows : tabla de vértices del método gráfico (HU-04)
+Funciones:
+- build_slack_rows      : holgura o exceso de cada restricción (HU-15).
+- build_solution_rows   : vector solución en tabla (Variable, Valor), cuando hay más de 6 variables.
+- uses_table            : decide si el vector va en tabla (más de 6 variables) o en una línea de LaTeX.
+- latex_solution_vector : vector solución en LaTeX, cuando hay 6 variables o menos.
+- build_vertices_rows   : tabla de vértices del método gráfico (HU-04).
 
-Los valores de holgura vienen de `Solution.slacks`, que el dominio calcula sobre el modelo ORIGINAL (RHS − LHS en ≤, LHS − RHS en ≥, 0 en =); por eso también es correcto cuando una restricción se multiplicó por −1. El tipo sale de la relación original.
+Cada fila es un diccionario {encabezado: texto}; así se pasa directo a st.table o al bloque Table del PDF.
 
-En pantalla se dice "Restricción i" y no "Ri" para no confundir con las artificiales R_i (decisión 4 del documento).
+Los valores de holgura vienen de Solution.slacks, que el dominio calcula sobre el modelo ORIGINAL
+(lado derecho − lado izquierdo en ≤, lado izquierdo − lado derecho en ≥, 0 en =). Por eso el valor es
+correcto aunque el solver haya multiplicado una restricción por −1. El tipo sale de la relación original.
 
-Antes vivían en presentation/components; se movieron aquí porque application no puede depender de presentation (y el PDF las necesita).
+Se escribe "Restricción i" y no "Ri" para no confundir con las variables artificiales R_i
+(decisión 4 del documento de diseño).
+
+Antes estas funciones vivían en presentation/components; se movieron aquí porque el PDF también las
+necesita y application no puede importar de presentation (las capas solo dependen hacia adentro).
 """
 from typing import Dict, List
 
@@ -19,6 +28,7 @@ from domain.model.lp_model import LPModel
 from domain.solver.solution import GraphicalResult, Solution
 from utils.formatting import FRACTION_MODE, format_constraint, format_number, latex_number, latex_var, subscript
 
+# Nombre que se muestra según el tipo de restricción
 _KIND = {
     Relation.LESS_EQUAL: "Holgura",
     Relation.GREAT_EQUAL: "Exceso",
@@ -29,7 +39,15 @@ _KIND = {
 def build_slack_rows(
     model: LPModel, solution: Solution, number_format: str = FRACTION_MODE
 ) -> List[Dict[str, str]]:
-    """Una fila por restricción: nombre, expresión original, tipo y valor."""
+    """
+    Tabla de holgura/exceso: una fila por restricción.
+
+    Columnas: "Restricción" (Restricción 1, 2...), "Expresión" (la restricción como la escribió el
+    usuario), "Tipo" (Holgura, Exceso o Igualdad) y "Valor".
+
+    Ejemplo (Wyndor, restricción 1: x₁ ≤ 4 con x₁ = 2):
+        {"Restricción": "Restricción 1", "Expresión": "x₁ ≤ 4", "Tipo": "Holgura", "Valor": "2"}
+    """
     return [
         {
             "Restricción": f"Restricción {constraint.original_index}",
@@ -46,7 +64,12 @@ def build_slack_rows(
 def build_solution_rows(
     values, number_format: str = FRACTION_MODE
 ) -> List[Dict[str, str]]:
-    """Filas de la tabla de solución: Variable y Valor."""
+    """
+    Vector solución en tabla, con columnas "Variable" y "Valor".
+
+    `values` son pares (nombre, valor), por ejemplo [("x1", 2), ("x2", 6)]. Los nombres x1, x2... se
+    muestran con subíndice (x₁, x₂); cualquier otro nombre se deja tal cual.
+    """
     rows = []
     for name, value in values:
         shown = f"x{subscript(int(name[1:]))}" if len(name) > 1 and name[1:].isdigit() else name
@@ -62,11 +85,17 @@ TABLE_THRESHOLD = 6
 
 
 def uses_table(values) -> bool:
+    """True si el vector solución tiene más de 6 variables y por eso se muestra en tabla."""
     return len(values) > TABLE_THRESHOLD
 
 
 def latex_solution_vector(values, number_format: str = FRACTION_MODE) -> str:
-    """'$x_{1} = 2$, $x_{2} = 6$': una fórmula por variable para que el texto pueda saltar de línea y nunca se corte"""
+    """
+    Vector solución en LaTeX, por ejemplo '$x_{1} = 2$, $x_{2} = 6$'.
+
+    Cada variable es una fórmula separada (y no una sola fórmula con todas) para que el texto pueda
+    saltar de línea entre variables y nunca se corte una fórmula a la mitad.
+    """
     return ", ".join(
         f"${latex_var(name)} = {latex_number(value, number_format)}$" for name, value in values
     )
@@ -75,7 +104,14 @@ def latex_solution_vector(values, number_format: str = FRACTION_MODE) -> str:
 def build_vertices_rows(
     result: GraphicalResult, number_format: str = FRACTION_MODE
 ) -> List[Dict[str, str]]:
-    """Filas de la tabla bajo la gráfica: coordenadas, FEV / no factible y Z (solo si es FEV)."""
+    """
+    Tabla de vértices del método gráfico: una fila por vértice (V1, V2...).
+
+    Columnas: "Vértice", "x₁", "x₂", "Tipo" y "Z".
+    - Tipo es "FEV" (vértice factible), "FEV (óptimo)" o "No factible".
+    - Z solo se muestra en los factibles; en los no factibles va "—", porque su valor de Z no
+      tiene sentido (no cumplen las restricciones).
+    """
     optimal = set(result.optimal_vertices)
     rows: List[Dict[str, str]] = []
     for index, vertex in enumerate(result.vertices, start=1):

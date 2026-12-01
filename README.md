@@ -123,7 +123,7 @@ python -m unittest tests.application.test_export_pdf -v
 3. **Inmutabilidad total**: `@dataclass(frozen=True)` y tuplas en lugar de listas.
 4. **Iteraciones precalculadas**: el solver calcula todos los pasos de una vez, permitiendo navegación instantánea.
 5. **Operación en memoria**: no hay persistencia; el estado se maneja con `st.session_state`. El PDF y el JSON tampoco se escriben en disco.
-6. **Fórmulas del PDF como texto vectorial**: cada símbolo se escribe con su fuente Computer Modern embebida una sola vez (en lugar de insertar un SVG por fórmula). Un 20×20 paso a paso sale en ~5 s y ~450 KB; con SVG tardaba 18 s y pesaba hasta 4 MB.
+6. **Fórmulas del PDF como texto vectorial**: cada símbolo se escribe con su fuente Computer Modern embebida una sola vez (en lugar de insertar un SVG por fórmula). Un 20×20 paso a paso sale en ~5 s y ~450 KB; con SVG tardaba entre 13 y 18 s y pesaba hasta 4 MB.
 
 ## Estado del proyecto
 
