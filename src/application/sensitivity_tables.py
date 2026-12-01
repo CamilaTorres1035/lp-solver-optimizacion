@@ -1,7 +1,19 @@
 """
 Filas y textos del análisis de sensibilidad (HU-11/12) listos para mostrar, sin Streamlit.
 
-Los usa el PDF (HU-13). Tienen los mismos encabezados que la pestaña Sensibilidad, pero respetan el formato Fracción/Decimal también en las interpretaciones: las del informe se generan siempre en fracción, así que aquí se vuelven a escribir con el formato elegido.
+Los usa el PDF (HU-13). Tienen los mismos encabezados que la pestaña Sensibilidad (hecha por otro
+integrante del equipo), con una diferencia: aquí todo respeta el formato Fracción/Decimal, también las
+interpretaciones. Las interpretaciones que trae el informe (SensitivityReport) se generan siempre en
+fracción, así que aquí se vuelven a escribir con el formato elegido.
+
+Funciones:
+- variable_rows   : tabla de variables (valor final, costo reducido, coeficiente y su rango).
+- constraint_rows : tabla de restricciones (valor final, precio sombra, lado derecho y su rango).
+- active_summary  : qué restricciones están activas y cuáles no (con su holgura o exceso).
+- interpretations : las frases de interpretación, en el formato elegido.
+- EFFECTS_ROWS    : la tabla fija de "Síntesis de efectos".
+
+Un límite que no existe (rango abierto) llega como None y se muestra como -∞ o +∞.
 """
 from fractions import Fraction
 from typing import Dict, List, Optional, Tuple
@@ -12,7 +24,9 @@ from domain.sensitivity.analyzer import SensitivityReport
 from domain.sensitivity.interpretation import interpret_constraint, interpret_variable
 from utils.formatting import FRACTION_MODE, format_number
 
-# Mismo contenido que la "Síntesis de efectos" de la pestaña
+# Tabla fija con el mismo contenido que la "Síntesis de efectos" de la pestaña:
+# qué pasa con la base, la solución y Z cuando cambia un parámetro DENTRO de su rango.
+# VNB = variable no básica; VB = variable básica.
 EFFECTS_ROWS: Tuple[Dict[str, str], ...] = (
     {"Cambio en": "cⱼ de una VNB", "Base (VB)": "Permanece",
      "Solución (X*)": "Permanece", "FO (Z*)": "Permanece"},
@@ -24,12 +38,20 @@ EFFECTS_ROWS: Tuple[Dict[str, str], ...] = (
 
 
 def _limit(value: Optional[Fraction], is_lower: bool, number_format: str) -> str:
+    """Extremo de un rango: el número, o -∞ / +∞ si el rango no tiene límite por ese lado (None)."""
     if value is None:
         return "-∞" if is_lower else "+∞"
     return format_number(value, number_format)
 
 
 def variable_rows(report: SensitivityReport, number_format: str = FRACTION_MODE) -> List[Dict[str, str]]:
+    """
+    Tabla de variables: una fila por variable de decisión.
+
+    Columnas: Variable, Valor Final, Costo Reducido, Coeficiente Objetivo y el rango del coeficiente
+    (Límite Inferior / Límite Superior) dentro del cual la solución óptima no cambia.
+    Ejemplo (Wyndor, x1): Valor Final 2, Costo Reducido 0, Coeficiente 3, rango [0, 15/2].
+    """
     return [
         {
             "Variable": row.name,
@@ -44,6 +66,13 @@ def variable_rows(report: SensitivityReport, number_format: str = FRACTION_MODE)
 
 
 def constraint_rows(report: SensitivityReport, number_format: str = FRACTION_MODE) -> List[Dict[str, str]]:
+    """
+    Tabla de restricciones: una fila por restricción.
+
+    Columnas: Restricción, Valor Final (el lado izquierdo evaluado en la solución), Precio Sombra,
+    Lado Derecho y el rango del lado derecho (Límite Inferior / Límite Superior) dentro del cual el
+    precio sombra sigue valiendo.
+    """
     return [
         {
             "Restricción": row.name,
@@ -58,7 +87,13 @@ def constraint_rows(report: SensitivityReport, number_format: str = FRACTION_MOD
 
 
 def _margin(relation: Relation, rhs: Fraction, final_value: Fraction) -> Tuple[str, Fraction]:
-    """(holgura | exceso, valor), con la misma regla que el analizador."""
+    """
+    Cuánto le sobra a una restricción en la solución, con la misma regla que el analizador:
+    - ≤ : holgura = lado derecho − valor final (lo que no se usó del recurso).
+    - ≥ : exceso  = valor final − lado derecho (lo que se pasó del requerimiento).
+    - = : diferencia en valor absoluto (normalmente 0).
+    Devuelve (nombre, valor), por ejemplo ("holgura", 2).
+    """
     if relation == Relation.LESS_EQUAL:
         return "holgura", rhs - final_value
     if relation == Relation.GREAT_EQUAL:
@@ -68,7 +103,15 @@ def _margin(relation: Relation, rhs: Fraction, final_value: Fraction) -> Tuple[s
 
 def active_summary(report: SensitivityReport, model: LPModel,
                    number_format: str = FRACTION_MODE) -> Tuple[List[str], List[str]]:
-    """(['R1', ...], ['R2 (holgura: 3)', ...]): restricciones activas e inactivas."""
+    """
+    Separa las restricciones en activas e inactivas.
+
+    Activa: se cumple con igualdad en la solución (no le sobra nada; limita el óptimo).
+    Inactiva: le sobra algo; se muestra con su holgura o exceso.
+
+    Devuelve (activas, inactivas), por ejemplo (["R2", "R3"], ["R1 (holgura: 2)"]).
+    report.constraints y model.constraints están en el mismo orden, por eso se recorren juntas con zip.
+    """
     active, inactive = [], []
     for row, constraint in zip(report.constraints, model.constraints):
         if row.is_active:
@@ -81,7 +124,14 @@ def active_summary(report: SensitivityReport, model: LPModel,
 
 def interpretations(report: SensitivityReport, model: LPModel,
                     number_format: str = FRACTION_MODE) -> Tuple[List[str], List[str]]:
-    """Interpretaciones (variables, restricciones) con el formato numérico elegido."""
+    """
+    Vuelve a escribir las frases de interpretación con el formato numérico elegido.
+
+    Usa las mismas funciones del dominio que generan las frases de la pantalla (interpret_variable e
+    interpret_constraint), pasándoles el formato. En Fracción el resultado es idéntico al de la pantalla.
+
+    Devuelve (frases de las variables, frases de las restricciones).
+    """
     variables = [
         interpret_variable(row.name, row.final_value, row.reduced_cost, row.objective_coefficient,
                            row.lower_limit, row.upper_limit, number_format)

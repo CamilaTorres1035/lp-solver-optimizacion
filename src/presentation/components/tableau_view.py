@@ -1,11 +1,19 @@
 """
-Tableau del símplex en HTML (HU-09)
+Tableau del simplex en HTML para la pantalla (HU-09).
 
-Recibe la `TableauView` de application/step_navigation.py, que ya dice QUÉ celdas resaltar (roles), y aquí se decide CÓMO: colores, bordes y leyenda
-- columna pivote (entra) en rojo, fila pivote (sale) en azul, elemento pivote en amarillo y razón mínima con borde y negrita.
-- El color no es la única señal: el pivote y la razón mínima van en negrita, cada celda resaltada tiene un `title` (texto al pasar el mouse) y hay leyenda.
+Recibe el TableauView de application/step_navigation.py, que ya dice QUÉ celdas resaltar (roles), y
+aquí se decide CÓMO se ven:
+- columna pivote (la variable que entra) en rojo, fila pivote (la que sale) en azul, elemento pivote
+  en amarillo y razón mínima con borde azul y negrita;
+- el color no es la única señal (accesibilidad, para quien no distingue colores): el pivote y la razón
+  mínima van en negrita, cada celda resaltada tiene un "title" (el texto que aparece al pasar el
+  mouse) y hay una leyenda;
+- las columnas Ec # y VB quedan fijas al desplazarse a los lados (decisión 14), para no perder de vista
+  la fila en modelos grandes.
 
-Es una función pura (devuelve un string), así se prueba sin Streamlit. Todo el texto pasa por html.escape.
+Se arma el HTML a mano (y no con st.dataframe) porque st.dataframe no permite pintar celdas sueltas ni
+fijar columnas. Las funciones son puras (devuelven un string), así se prueban sin Streamlit.
+Todo el texto pasa por html.escape para que un nombre raro no pueda romper el HTML.
 """
 from html import escape
 from typing import FrozenSet
@@ -18,15 +26,19 @@ from application.step_navigation import (
     TableauView,
 )
 
-# Tintes translúcidos para que el texto siga legible sobre el fondo claro del tema
+# Colores. Son tintes translúcidos (rgba: el último número es la opacidad) para que el texto siga
+# legible sobre el fondo claro del tema
 COLUMN_COLOR = "rgba(220, 38, 38, 0.30)"      # rojo; más opaco que el azul para que no se lea rosado sobre el fondo del tema
 ROW_COLOR = "rgba(37, 99, 235, 0.16)"         # azul
 ELEMENT_COLOR = "#FDE047"                     # amarillo
-MIN_RATIO_BORDER = "#1D4ED8"
+MIN_RATIO_BORDER = "#1D4ED8"                  # azul oscuro (borde de la razón mínima)
 # Columnas fijas (Ec #, VB): la tabla usa border-collapse: separate, porque con "collapse" los bordes no se mueven con las celdas fijas y dejan rendijas por donde se ven los números de abajo. Además necesitan fondo OPACO para tapar lo que pasa por debajo al desplazarse. ROW_SOLID es ROW_COLOR mezclado con blanco
 FIRST_COL_WIDTH = "3.6rem"
 ROW_SOLID = "#DCE6FC"
 
+# Estilos de la tabla. Clases: lp-col / lp-row / lp-pivot / lp-min = roles del pivote;
+# lp-s0 / lp-s1 = columnas fijas (sticky); lp-rhs = línea antes del lado derecho; lp-label = Ec # y VB.
+# En un f-string las llaves de CSS se escriben dobles ({{ }}) para que Python no las tome como variables.
 _CSS = f"""
 <style>
 .lp-tableau-wrap {{ overflow-x: auto; margin: 0.25rem 0 0.5rem 0; }}
@@ -58,6 +70,7 @@ _CSS = f"""
 </style>
 """
 
+# Texto que aparece al pasar el mouse sobre una celda resaltada
 _TITLES = {
     PIVOT_ELEMENT: "Elemento pivote",
     PIVOT_COLUMN: "Columna pivote (variable que entra)",
@@ -67,7 +80,11 @@ _TITLES = {
 
 
 def _classes(roles: FrozenSet[str]) -> list:
-    """Precedencia: elemento pivote > fila > columna. La razón mínima se suma (borde)."""
+    """
+    Clases CSS de una celda según sus roles. Solo un color de fondo, con esta prioridad:
+    elemento pivote > fila pivote > columna pivote. La razón mínima se suma aparte porque es un borde,
+    no un fondo (una celda puede estar en la fila pivote y además ser la razón mínima).
+    """
     classes = []
     if PIVOT_ELEMENT in roles:
         classes.append("lp-pivot")
@@ -81,6 +98,7 @@ def _classes(roles: FrozenSet[str]) -> list:
 
 
 def _title(roles: FrozenSet[str]) -> str:
+    """Texto para el mouse: el del rol más importante de la celda, o "" si no tiene ninguno."""
     for role in (PIVOT_ELEMENT, MIN_RATIO, PIVOT_ROW, PIVOT_COLUMN):
         if role in roles:
             return _TITLES[role]
@@ -88,6 +106,10 @@ def _title(roles: FrozenSet[str]) -> str:
 
 
 def _cell(tag: str, cell, extra_classes=()) -> str:
+    """
+    HTML de una celda: <th> en el encabezado o <td> en el cuerpo, con sus clases CSS (las extra que
+    pide quien llama + las de sus roles) y su title, si lo tiene.
+    """
     classes = list(extra_classes) + _classes(cell.roles)
     attrs = f' class="{" ".join(classes)}"' if classes else ""
     title = _title(cell.roles)
@@ -97,7 +119,10 @@ def _cell(tag: str, cell, extra_classes=()) -> str:
 
 
 def render_tableau_html(view: TableauView) -> str:
-    """Tabla HTML completa (con su CSS) de una iteración."""
+    """
+    Devuelve la tabla HTML completa (con su CSS) del tableau de una iteración.
+    En la pantalla se muestra con st.html(...).
+    """
     n = len(view.header)
     rhs_index = n - 2   # la penúltima columna es "Lado derecho"; la última, "Razón"
 
@@ -105,6 +130,7 @@ def render_tableau_html(view: TableauView) -> str:
     sticky = {0: "lp-s0", 1: "lp-s1"}
 
     def extra(j: int) -> tuple:
+        """Clases extra de las celdas del cuerpo según la columna."""
         if j in sticky:
             return ("lp-label", sticky[j])
         if j == rhs_index:
@@ -112,6 +138,7 @@ def render_tableau_html(view: TableauView) -> str:
         return ()
 
     def head_extra(j: int) -> tuple:
+        """Clases extra del encabezado (sin lp-label, que solo pone negrita en el cuerpo)."""
         if j in sticky:
             return (sticky[j],)
         return ("lp-rhs",) if j == rhs_index else ()
@@ -129,7 +156,10 @@ def render_tableau_html(view: TableauView) -> str:
 
 
 def legend_html() -> str:
-    """Leyenda de colores. Va junto a render_tableau_html, que trae el CSS."""
+    """
+    Leyenda de colores que se muestra sobre el tableau. Usa el CSS que trae render_tableau_html, así
+    que se debe mostrar junto a él.
+    """
     items = (
         (COLUMN_COLOR, "", "Columna pivote (entra)"),
         (ROW_COLOR, "", "Fila pivote (sale)"),

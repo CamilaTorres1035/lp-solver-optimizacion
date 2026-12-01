@@ -333,11 +333,19 @@ class TestDatosParaLaVista(unittest.TestCase):
     """Campos de Step que usa la interfaz: entering_column (HU-09) y setup_notes (HU-15)."""
 
     def test_no_acotado_informa_la_columna_que_entra(self):
+        """
+        Entrada: rubrica_5 (no acotado).
+        Salida esperada: el último paso no tiene pivote, pero informa que intentó entrar x2 (para resaltarla).
+        """
         last = _solve("rubrica_5").steps[-1]
         self.assertIsNone(last.pivot)
         self.assertEqual(last.column_labels[last.entering_column], "x2")
 
     def test_rayo_no_factible_informa_la_columna_que_entra(self):
+        """
+        Entrada: un modelo no factible (x1 ≤ 2 y x1 ≥ 5) que termina sin pivote.
+        Salida esperada: estado no factible y el último paso informa la columna que intentó entrar.
+        """
         s = _solve_model("max", ["0", "1"], [
             (["1", "0"], "<=", "2"), (["1", "0"], ">=", "5")])
         last = s.steps[-1]
@@ -345,11 +353,20 @@ class TestDatosParaLaVista(unittest.TestCase):
         self.assertIsNotNone(last.entering_column)
 
     def test_tableau_final_sin_columna_que_entra(self):
+        """
+        Entrada: el último paso de Wyndor, rubrica_4 y rubrica_6 (tableaux finales).
+        Salida esperada: ninguna columna que entra (None).
+        """
         for key in ("wyndor", "rubrica_4", "rubrica_6"):
             with self.subTest(key):
                 self.assertIsNone(_solve(key).steps[-1].entering_column)
 
     def test_setup_notes_es_la_forma_estandar(self):
+        """
+        Entrada: el paso 0 de rubrica_2.
+        Salida esperada: sus notas de preparación son la forma estándar: minimización, la restricción
+        multiplicada por −1, las 3 ecuaciones y la preparación de la fila 0.
+        """
         setup = _solve("rubrica_2").steps[0].setup_notes
         self.assertTrue(setup[0].startswith("Minimización"))
         self.assertTrue(any("multiplicó por −1" in n for n in setup))
@@ -357,6 +374,11 @@ class TestDatosParaLaVista(unittest.TestCase):
         self.assertTrue(any(n.startswith("Preparación de la fila 0") for n in setup))
 
     def test_nota_de_degeneracion_no_es_parte_de_la_forma_estandar(self):
+        """
+        Entrada: el paso 0 de rubrica_7.
+        Salida esperada: además de la forma estándar, una sola nota más, la de degeneración (la interfaz
+        la muestra aparte).
+        """
         step0 = _solve("rubrica_7").steps[0]
         extra = [n for n in step0.notes if n not in step0.setup_notes]
         self.assertEqual(len(extra), 1)

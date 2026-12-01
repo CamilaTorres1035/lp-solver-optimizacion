@@ -40,6 +40,9 @@ def interpret_variable(
     """
         Recibe los datos que analyze() calculó para una variable: 
         su nombre, valor final, costo reducido, coeficiente de costo y límites del coeficiente.
+
+        number_format (opcional, agregado para el PDF de HU-13): "Fracción" o "Decimal". Por
+        defecto es Fracción, así que las llamadas que no lo pasan (el analizador) siguen igual.
     
     """
     index = name[1:] if name.startswith("x") else name
@@ -71,6 +74,9 @@ def interpret_constraint(
     """
         Recibe los datos calculados para una restricción: 
         actividad final, precio sombra, RHS, rango, holgura/exceso y si está activa.
+
+        number_format (opcional, agregado para el PDF de HU-13): "Fracción" o "Decimal"; por
+        defecto Fracción, como antes.
     """
     index = name[1:] if name.startswith("R") else name
     constraint = latex_var(name)
