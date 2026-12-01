@@ -17,7 +17,7 @@ Aplicación interactiva para resolver problemas de **Programación Lineal (PL)**
 - **Análisis de sensibilidad**: costos reducidos, precios sombra y rangos de optimalidad/factibilidad.
 - **Casos especiales**: no factible, no acotado, degeneración, óptimos múltiples y ciclado con cambio a la regla de Bland.
 - **Navegación interactiva** (HU-08/09): avanza y retrocede entre iteraciones sin recalcular.
-- **Exportar a PDF** (HU-13): pestaña *Exportar y guardar* → **Descargar PDF**. El PDF se genera en memoria al pulsar el botón e incluye el modelo, la forma estándar, cada iteración con su tableau resaltado y la justificación del pivote (o la figura y la tabla de vértices en el método gráfico) y la solución final. Respeta el formato Fracción/Decimal; los tableaux anchos se parten en bloques de columnas que repiten *Ec #* y *VB*. Guardar el problema en JSON (HU-14) sigue pendiente.
+- **Exportar a PDF** (HU-13): pestaña *Exportar y guardar* → **Descargar PDF**. El PDF se genera en memoria al pulsar el botón e incluye el modelo, la forma estándar, cada iteración con su tableau resaltado y la justificación del pivote (o la figura y la tabla de vértices en el método gráfico) y la solución final; si la solución es óptima, agrega el análisis de sensibilidad (tablas de variables y restricciones, activas/inactivas, interpretaciones y síntesis de efectos). Respeta el formato Fracción/Decimal, también en las interpretaciones; los tableaux anchos se parten en bloques de columnas que repiten *Ec #* y *VB*. Guardar el problema en JSON (HU-14) sigue pendiente.
 - **Ejemplos precargados**: problemas clásicos de clase (Wyndor, dieta, casos especiales como degeneración o no acotados).
 
 ## Requisitos
@@ -95,7 +95,8 @@ python -m unittest tests.application.test_export_pdf -v
 │   │   │                    # math_layout (fórmulas), tableau_pdf (bloques), plot_pdf (figura)
 │   │   ├── step_navigation.py # índice de iteración (HU-08) y qué resaltar (HU-09)
 │   │   ├── step_description.py # justificación y forma estándar en viñetas LaTeX (decisión 13)
-│   │   └── result_tables.py # filas de holgura, solución y vértices (pantalla y PDF)
+│   │   ├── result_tables.py # filas de holgura, solución y vértices (pantalla y PDF)
+│   │   └── sensitivity_tables.py # filas e interpretaciones de sensibilidad para el PDF
 │   ├── domain/              # Lógica pura, sin dependencias externas
 │   │   ├── model/           # LPModel, Constraint, enums
 │   │   ├── sensitivity/     # SensitivityAnalyzer (HU-11/12)
@@ -130,7 +131,7 @@ python -m unittest tests.application.test_export_pdf -v
 | Sprint 0 | Completado | Tipos de dominio, `ValorM`, `linalg`, esqueleto ejecutable, pruebas de rendimiento |
 | Sprint 1 | Completado | Modelo, validación, estado de sesión, método gráfico |
 | Sprint 2 | Completado | Gran M y casos especiales, navegación y tableau (HU-08/09) y modo Directa / Paso a paso (HU-15) listos |
-| Sprint 3 | En progreso | Fórmulas LaTeX en pantalla y exportación a PDF (HU-13) listas; faltan sensibilidad (HU-11/12) y JSON (HU-14) |
+| Sprint 3 | En progreso | Fórmulas LaTeX, exportación a PDF (HU-13) y sensibilidad (HU-11/12) listas; falta JSON (HU-14) |
 
 ## Equipo/Autores
 

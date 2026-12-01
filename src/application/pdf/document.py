@@ -16,10 +16,18 @@ from application.result_tables import (
     latex_solution_vector,
     uses_table,
 )
+from application.sensitivity_tables import (
+    EFFECTS_ROWS,
+    active_summary,
+    constraint_rows,
+    interpretations,
+    variable_rows,
+)
 from application.step_description import describe_pivot, describe_standard_form
 from application.step_navigation import TableauView, build_tableau_view
 from domain.model.enums import OptimizationSense
 from domain.model.lp_model import LPModel
+from domain.sensitivity.analyzer import SensitivityReport
 from domain.solver.solution import GraphicalResult, Solution, SolutionStatus
 from utils.formatting import FRACTION_MODE, latex_constraint, latex_number, latex_objective, latex_var
 
@@ -80,9 +88,12 @@ def build_document(
     method_label: str,
     mode: Optional[str] = MODE_STEP_BY_STEP,
     number_format: str = FRACTION_MODE,
+    sensitivity: Optional[SensitivityReport] = None,
 ) -> Document:
     """
     Arma el contenido del PDF. `mode` es "Paso a paso" (forma estándar + iteraciones) o "Directa" (solo el resultado); en el método gráfico no aplica (None).
+
+    `sensitivity` (HU-11/12) se agrega después de la solución final, en cualquier modo: es un análisis del resultado, no del procedimiento. Solo aplica si la solución es óptima.
     """
     minimize = model.sense == OptimizationSense.MINIMIZE
     blocks = [
@@ -104,6 +115,8 @@ def build_document(
         blocks += _step_by_step_blocks(model, solution, minimize, number_format)
 
     blocks += _final_solution_blocks(model, solution, minimize, number_format)
+    if sensitivity is not None and solution.status == SolutionStatus.OPTIMA:
+        blocks += _sensitivity_blocks(model, sensitivity, number_format)
 
     return Document(
         blocks=tuple(blocks),
@@ -169,6 +182,30 @@ def _final_solution_blocks(model, solution: Solution, minimize: bool, number_for
                                                 solution.status)))]
     if solution.notes:
         blocks += [Heading("Notas", 2), Bullets(tuple(f"- {n}" for n in solution.notes))]
+    return blocks
+
+
+def _sensitivity_blocks(model: LPModel, report: SensitivityReport, number_format: str):
+    """Mismo contenido que la pestaña Sensibilidad (sin plegar las interpretaciones)."""
+    variable_texts, constraint_texts = interpretations(report, model, number_format)
+    active, inactive = active_summary(report, model, number_format)
+    blocks = [
+        Heading("Análisis de sensibilidad"),
+        Heading("Variables", 2),
+        Table(tuple(variable_rows(report, number_format))),
+        Bullets(tuple(f"- {text}" for text in variable_texts)),
+        Heading("Restricciones", 2),
+        Table(tuple(constraint_rows(report, number_format))),
+        Bullets((f"- **Activas**: {', '.join(active) or 'ninguna'}",
+                 f"- **Inactivas**: {', '.join(inactive) or 'ninguna'}")),
+        Bullets(tuple(f"- {text}" for text in constraint_texts)),
+        Heading("Síntesis de efectos", 2),
+        Paragraph("Efectos de cambiar un parámetro, siempre dentro de su rango."),
+        Table(EFFECTS_ROWS),
+    ]
+    notes = tuple(report.notes) + ("Fuera del rango del lado derecho el precio sombra deja de "
+                                   "valer y se debe resolver nuevamente.",)
+    blocks += [Heading("Notas de sensibilidad", 2), Bullets(tuple(f"- {n}" for n in notes))]
     return blocks
 
 

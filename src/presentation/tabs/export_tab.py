@@ -4,6 +4,7 @@ Pestaña "Exportar y guardar".
 HU-13: descarga del procedimiento en PDF, generado en memoria (nunca en disco).
 - Se elige qué resultado exportar (si se resolvió con más de un método) y, en Gran M, si el PDF lleva el paso a paso o solo el resultado. Los números siguen el selector Fracción/Decimal de la barra lateral.
 - El PDF se genera AL PULSAR el botón (st.download_button acepta una función, que Streamlit ejecuta en un hilo aparte), así un 20×20 no hace lenta la página en cada interacción.
+- Si la solución es óptima, el PDF agrega el análisis de sensibilidad (HU-11/12); se reutiliza el de la pestaña Sensibilidad si ya se calculó.
 - Caché en `st.session_state.pdf_cache` con la clave (huella del modelo, método, modo, formato); `invalidate_results` la vacía cuando cambia el modelo (HU-05).
 
 HU-14 (JSON) sigue pendiente.
@@ -13,6 +14,7 @@ import streamlit as st
 from application.pdf.document import document_file_name
 from application.pdf.math_layout import math_available
 from application.use_cases.export_pdf import export_pdf, pdf_cache_key
+from domain.solver.solution import SolutionStatus
 from presentation.tabs.solve_tab import METHOD_LABELS, MODE_DIRECT, MODE_STEP_BY_STEP
 from utils.formatting import FRACTION_MODE
 
@@ -71,9 +73,10 @@ def _render_pdf_section() -> None:
     elif mode == MODE_STEP_BY_STEP:
         included += ["la forma estándar", "cada iteración con su tableau y su justificación"]
     included += ["la solución final con la holgura o el exceso de cada restricción"]
+    if solution.status == SolutionStatus.OPTIMA:
+        included += ["el análisis de sensibilidad"]
     st.caption(f"Incluye {', '.join(included[:-1])} y {included[-1]}. Números en formato "
-               f"**{number_format}** (se cambia en la barra lateral). El análisis de sensibilidad "
-               "se agregará cuando estén HU-11 y HU-12.")
+               f"**{number_format}** (se cambia en la barra lateral).")
 
     if not math_available():
         st.warning("matplotlib no está instalado: el PDF saldrá con las fórmulas en texto plano y "
@@ -81,6 +84,7 @@ def _render_pdf_section() -> None:
                    icon=":material/warning:")
 
     model = st.session_state.model
+    sensitivity = st.session_state.get("sensitivity")   # None: export_pdf la calcula al generar
     cache = st.session_state.setdefault("pdf_cache", {})
     key = pdf_cache_key(solution, method.name, mode, number_format)
 
@@ -88,7 +92,7 @@ def _render_pdf_section() -> None:
         # Corre en un hilo aparte al pulsar el botón: no usa comandos de Streamlit, solo datos ya capturados
         if key not in cache:
             cache[key] = export_pdf(model, solution, method_label=label, mode=mode,
-                                    number_format=number_format).data
+                                    number_format=number_format, sensitivity=sensitivity).data
         return cache[key]
 
     st.download_button(

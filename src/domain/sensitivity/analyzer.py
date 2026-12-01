@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence, Tuple
-from src.domain.solver.solution import Solution, BasisInfo
-from src.domain.model.lp_model import LPModel
+from domain.solver.solution import Solution, BasisInfo
+from domain.model.lp_model import LPModel
 from fractions import Fraction
 from domain.solver.symbolic import ValorM
 from domain.solver.step import Step
