@@ -27,6 +27,10 @@ Aplicación interactiva para resolver problemas de Programación Lineal (PL) mos
 - **Ejemplos precargados** (HU-03): clásicos, los 7 de la rúbrica y tres modelos grandes (10×10, 15×15, 20×20).
 - **Estado de sesión robusto** (HU-05): si cambias el modelo, los resultados anteriores se descartan y se avisa que hay que resolver de nuevo. No hay persistencia en el servidor.
 
+## Demo en línea
+
+La aplicación está desplegada en Streamlit Cloud: **https://lp-solver-optimizacion.streamlit.app/**. No necesitas instalar nada para probarla; las secciones siguientes son para ejecutarla en tu equipo.
+
 ## Requisitos
 
 - **Python 3.10+**
@@ -130,6 +134,7 @@ Las capas dependen solo hacia adentro: `presentation -> application -> domain`; 
 - Máximo 20 variables y 20 restricciones.
 - El método gráfico solo aplica con exactamente 2 variables.
 - Diseñada para tema claro y uso en laptop/escritorio.
+- En modelos grandes (hasta 20 variables), la vista de las ecuaciones en pantalla puede degradarse, sobre todo en la forma estándar al resolver y cuando una ecuación se multiplica por -1. El PDF exportado sí las muestra bien.
 
 ## Estado del proyecto
 
