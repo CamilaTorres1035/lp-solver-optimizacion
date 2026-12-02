@@ -25,6 +25,7 @@ modelo de 20 variables se edita sin desplazamiento horizontal.
 """
 import streamlit as st
 
+from presentation.nav import TAB_RESOLVER, confirm_and_open_solver, go_to_tab
 from application.use_cases.invalidate_results import invalidate_results
 from application.use_cases.validate_model import parse_fraction, validate_model
 from application.use_cases.save_load_json import load_model_json
@@ -145,52 +146,53 @@ def render_model_tab() -> None:
     form = st.session_state.model_form
     version = st.session_state.form_version
     
-    st.subheader("Cargar ejemplo")
-    example_keys = [""] + [ex.key for ex in list_all_examples()]
-    selected_key = st.selectbox(
-        "Selecciona un problema para cargar",
-        options=example_keys,
-        format_func=_example_label,
-        key=f"example_selector_{version}",
-    )
-    
-    if selected_key:
-        example = get_example(selected_key)
-        st.info(f"**{example.name}**: {example.description}", icon=":material/info:")
-    
-    col_load, _ = st.columns([1, 3])
-    with col_load:
-        if st.button("Cargar ejemplo", disabled=not selected_key, icon=":material/content_paste_go:"):
-            _load_example(selected_key)
-            st.session_state.form_version += 1 # Fuerza regeneración de keys de widgets
-            _invalidate_results() # Invalida cualquier modelo confirmado previo
-            st.rerun()
-    
-    st.divider()
-    
-    _JSON_EXAMPLE = """{
-      "sentido": "max",
-      "objetivo": ["3", "5"],
-      "restricciones": [
-        {"coef": ["1", "0"], "rel": "<=", "rhs": "4"},
-        {"coef": ["0", "2"], "rel": ">=", "rhs": "12"}
-      ]
-    }"""
-    
-    st.subheader("Cargar problema (JSON)")
-    uploaded = st.file_uploader(
-        "Cargar problema desde JSON", type=["json"], accept_multiple_files=False,
-        key=f"json_uploader_{version}",
-        help="Formato del solver: sentido, objetivo y restricciones, con números como texto. "
-             "Se aceptan >=, ≥, ge, ==, coma decimal y fracciones (3/2).",
-    )
-    with st.expander("¿Qué formato acepta el archivo?"):
-        st.code(_JSON_EXAMPLE, language="json")
-        st.caption("**Estricto:** las claves del esqueleto y los números como texto. "
-               "**Tolerante:** notación de relaciones y sentido, coma o punto decimal, "
-               "fracciones. Las claves extra se ignoran. Máximo 200 KB.")
-    if uploaded is not None:
-        _process_json_upload(uploaded)
+    with st.expander("Cargar ejemplo o archivo JSON", icon=":material/folder_open:"):
+        st.subheader("Cargar ejemplo")
+        example_keys = [""] + [ex.key for ex in list_all_examples()]
+        selected_key = st.selectbox(
+            "Selecciona un problema para cargar",
+            options=example_keys,
+            format_func=_example_label,
+            key=f"example_selector_{version}",
+        )
+
+        if selected_key:
+            example = get_example(selected_key)
+            st.info(f"**{example.name}**: {example.description}", icon=":material/info:")
+
+        col_load, _ = st.columns([1, 3])
+        with col_load:
+            if st.button("Cargar ejemplo", disabled=not selected_key, icon=":material/content_paste_go:"):
+                _load_example(selected_key)
+                st.session_state.form_version += 1 # Fuerza regeneración de keys de widgets
+                _invalidate_results() # Invalida cualquier modelo confirmado previo
+                st.rerun()
+
+        st.divider()
+
+        _JSON_EXAMPLE = """{
+          "sentido": "max",
+          "objetivo": ["3", "5"],
+          "restricciones": [
+            {"coef": ["1", "0"], "rel": "<=", "rhs": "4"},
+            {"coef": ["0", "2"], "rel": ">=", "rhs": "12"}
+          ]
+        }"""
+
+        st.subheader("Cargar problema (JSON)")
+        uploaded = st.file_uploader(
+            "Cargar problema desde JSON", type=["json"], accept_multiple_files=False,
+            key=f"json_uploader_{version}",
+            help="Formato del solver: sentido, objetivo y restricciones, con números como texto. "
+                 "Se aceptan >=, ≥, ge, ==, coma decimal y fracciones (3/2).",
+        )
+        with st.expander("¿Qué formato acepta el archivo?"):
+            st.code(_JSON_EXAMPLE, language="json")
+            st.caption("**Estricto:** las claves del esqueleto y los números como texto. "
+                   "**Tolerante:** notación de relaciones y sentido, coma o punto decimal, "
+                   "fracciones. Las claves extra se ignoran. Máximo 200 KB.")
+        if uploaded is not None:
+            _process_json_upload(uploaded)
 
     # Tamaño del modelo
     st.subheader("Tamaño del modelo")
@@ -302,13 +304,11 @@ def render_model_tab() -> None:
     st.divider()
 
     is_valid, status_message, errors = _try_build_model(form)
+    st.session_state["form_valid"] = is_valid     # guarda el estado de validación lo lee la barra lateral
 
     if is_valid:
         st.success(status_message, icon=":material/check_circle:")
-        
-        # Dos estados posibles cuando el modelo es válido:
-        #   - ya confirmado: se muestra el resumen del modelo guardado
-        #   - sin confirmar: se ofrece el botón para confirmarlo
+
         if st.session_state.get("model_defined"):
             model = st.session_state.model
             with st.container(border=True):
@@ -323,14 +323,15 @@ def render_model_tab() -> None:
                 "Modelo confirmado. Puedes resolverlo en la pestaña Resolver.",
                 icon=":material/task_alt:",
             )
-        elif st.button(
-            "Confirmar modelo y habilitar resolución",
-            type="primary",
-            icon=":material/check:",
-        ):
-            _confirm_model(form)
-            # Re-ejecuta para que el resumen (y la barra lateral) muestren el estado "confirmado" sin esperar a otra interacción
-            st.rerun()
+            st.button(
+                "Ir a Resolver", icon=":material/play_arrow:", type="primary",
+                key="goto_solve_main", on_click=go_to_tab, args=(TAB_RESOLVER,),
+            )
+        else:
+            st.button(
+                "Confirmar modelo y resolver", type="primary", icon=":material/check:",
+                key="confirm_model_main", on_click=confirm_and_open_solver,
+            )
     else:
         with st.container(border=True):
             st.error(status_message, icon=":material/error:")
@@ -471,28 +472,6 @@ def _resize_model_form(new_n: int) -> None:
     form["n_variables"] = new_n
     form["objective"] = objective
     form["constraints"] = new_constraints
-
-# Nueva función confirm model compatible con HU-02
-def _confirm_model(form: dict) -> None:
-    """Valida el borrador y guarda el modelo si es válido."""
-    model, errors = validate_model(form)
-
-    if errors or model is None:
-        invalidate_results(st.session_state)
-
-        if errors:
-            for error in errors:
-                st.error(error)
-        else:
-            st.error("La validación no devolvió un modelo.")
-
-        return
-
-    invalidate_results(st.session_state)
-    st.session_state.model = model
-    st.session_state.model_defined = True
-    st.session_state.model_fingerprint = hash(model)
-    st.success("Modelo confirmado. Puedes resolverlo en la pestaña Resolver.")
 
 def _load_example(key: str) -> None:
     """
