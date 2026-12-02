@@ -81,9 +81,8 @@ def render_solve_tab() -> None:
 
     # Con pestañas perezosas este radio deja de dibujarse al visitar otra
     # pestaña y Streamlit borra su estado: se guarda aparte y se copia antes de crearlo.
-    st.session_state[_METHOD_KEY] = st.session_state.get(
-        _METHOD_CHOICE_KEY, SolverMethod.GRAFICO
-    )
+    default_method = SolverMethod.GRAFICO if model.n_variables == 2 else SolverMethod.GRAN_M
+    st.session_state[_METHOD_KEY] = st.session_state.get(_METHOD_CHOICE_KEY, default_method)
     method = st.radio(
         "Método de resolución",
         options=list(METHOD_LABELS),
@@ -195,6 +194,11 @@ def _current_solution(model: LPModel, method: SolverMethod):
 def _render_graphical_result(
     solution: Solution, model: LPModel, number_format: str
 ) -> None:
+    """
+    HU-04: estado, valores óptimos y notas, figura Plotly (escala 1:1), tabla de
+    vértices (FEV / no factible, con Z) y holguras. No calcula geometría: todo sale de
+    solution.graphical.
+    """
     _render_status_banner(solution)
 
     if solution.status == SolutionStatus.OPTIMA:

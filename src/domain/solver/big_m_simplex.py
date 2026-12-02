@@ -1,14 +1,35 @@
-"""Símplex Gran M (HU-06) con casos especiales (HU-10)
+"""Símplex Gran M (HU-06) con detección de casos especiales (HU-10).
 
-El tableau guarda la fila 0 como ValorM (a + bM) y las filas de restricciones
-como Fraction. M solo aparece en la fila 0
+Idea: para tener una base inicial se suma holgura S_i en <=, se resta exceso S_i y se suma
+artificial R_i en >=, y se suma R_i en =. Las artificiales se penalizan con M, que aquí
+es simbólico (ValorM = a + bM), nunca un número grande. M solo aparece en la fila 0;
+las filas de restricciones son Fraction.
 
-Convención de Step (acorde para HU-08/09):
-- tableau[0] es la fila 0; columna 0 = Z; última columna = RHS
+Flujo de solve():
+    _initialize   : forma estándar (RHS negativo -> se multiplica por -1; Min -> se resuelve Max -Z),
+                    columnas S/R y fila 0 "preparada" (se resta M * cada ecuación con artificial).
+    bucle         : ¿óptimo? (sin negativos en fila 0) -> si no, _find_pivot
+                    (entra: más negativo, empate por menor índice; sale: menor razón,
+                    empate por menor índice) -> _build_step guarda el tableau -> _update pivotea.
+    _finish       : arma Solution (valores, Z con signo original, holguras, BasisInfo).
+
+Casos especiales (HU-10) y dónde se detectan:
+    No factible     : _positive_artificial (artificial > 0 en la base) -> _infeasible.
+    No acotado      : _find_pivot no encuentra fila de salida -> estado NO_ACOTADA.
+    Degeneración    : _find_pivot, empate en la razón mínima -> nota en esa iteración.
+    Óptimos múltiples: _alternative_column (VNB con 0 en fila 0) -> pivote extra en
+                      _finish; se guarda el 2.º vértice en alt_values.
+    Ciclado         : _update, si la base ya fue visitada se activa la regla de Bland (nota).
+    Límite          : MAX_ITERATIONS (200) -> LIMITE_ITERACIONES.
+Ningún caso lanza excepción: todos terminan con un estado y un mensaje.
+
+Convención de Step (la usan HU-08/09):
+- tableau[0] es la fila 0; columna 0 = Z; última columna = RHS.
 - ratios[i] y basic_variables[i] corresponden a tableau[i + 1].
-- El pivote del paso k se aplica al tableau del paso k y produce el del paso k+1
-- entering_column = pivot.column si hay pivote; en el paso terminal de no acotado, límite o rayo no factible es la columna que intentó entrar; None en el tableau final
-- setup_notes (solo paso 0) = la forma estándar; también va incluida en notes
+- El pivote del paso k produce el tableau del paso k+1.
+- entering_column = pivot.column si hay pivote; si no (no acotado, límite) es la que
+  intentó entrar; None en el tableau final.
+- setup_notes (solo paso 0) = forma estándar; también va incluida en notes.
 """
 
 from fractions import Fraction
@@ -76,6 +97,13 @@ class BigMSimplexSolver:
     """Implementa el Protocol Solver con el método de la Gran M."""
 
     def _initialize(self, model: LPModel) -> None:
+        """
+        Prepara todo el estado del solver a partir del modelo original:
+        factor de sentido (Min -> -1), restricciones con RHS negativo volteadas,
+        columnas Z, x, S, R, RHS, base inicial, fila 0 inicial y preparada, y los datos
+        estructurados de la forma estándar (StandardForm) que luego convierte en texto
+        application/step_description.
+        """
         n, m = model.n_variables, model.n_constraints
         sf = 1 if model.sense == OptimizationSense.MAXIMIZE else -1
         notes: List[str] = []

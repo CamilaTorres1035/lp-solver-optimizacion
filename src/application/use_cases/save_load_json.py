@@ -1,12 +1,20 @@
 """
-Caso de uso: guardar y cargar problemas en JSON (HU-14, decisión 11 del documento).
-- export_model_json: LPModel -> bytes UTF-8, en memoria. Números como texto exacto.
-- load_model_json:   bytes -> (borrador de formulario, errores). Dos etapas:
-    1) estructura del archivo (claves, tipos, longitudes) — errores de "archivo"
-    2) validate_model_form (HU-02) — errores numéricos/semánticos con ubicación
-El borrador que devuelve tiene la MISMA forma que model_tab.model_form, así la
-carga reusa todo el flujo existente (editar, confirmar, invalidar). Nada se
-escribe en disco; el contenido nunca se evalúa como código.
+Caso de uso: guardar y cargar problemas en JSON (HU-14).
+
+Formato:
+    {"sentido": "max", "objetivo": ["3","5"],
+     "restricciones": [{"coef": ["1","0"], "rel": "<=", "rhs": "4"}, ...]}
+Los números van como TEXTO ("3/2"), así las fracciones se conservan exactas.
+
+- export_model_json: LPModel -> bytes UTF-8, en memoria (str(Fraction) es exacto).
+- load_model_json  : bytes -> (borrador, errores), en dos etapas:
+    1) estructura (claves, tipos, longitudes)  -> _structure_errors; las claves extra se ignoran.
+    2) contenido (números, relaciones, tamaño) -> validate_model_form, el MISMO validador de
+       la entrada manual (HU-02), con errores ubicados por fila y columna.
+El borrador devuelto tiene la forma de model_tab.model_form: la carga reutiliza el flujo
+normal (editar, confirmar, invalidar). Sentido y relación se normalizan (p. ej. "≥" -> ">=")
+porque en la interfaz son widgets de opción fija; los números siguen como texto crudo.
+Seguridad: nada se escribe en disco y el contenido nunca se evalúa como código.
 """
 
 import json
@@ -61,8 +69,6 @@ def load_model_json(raw: bytes) -> tuple[Optional[dict], list[str]]:
     form["sense"] = model.sense.value
     for row, constraint in zip(form["constraints"], model.constraints):
         row["rel"] = constraint.relation.value
-    return form, []
-    
     return form, []
     
 def _structure_errors(payload: Any) -> list[str]:

@@ -27,6 +27,11 @@ def _show_interpretations(title, rows):
 
 def render_sensitivity_tab() -> None:
     st.header("Sensibilidad")
+    st.caption(
+        "Cómo leer los rangos: el de una variable es el intervalo en que puede cambiar su "
+        "coeficiente sin que cambie la solución óptima. El de una restricción es el intervalo "
+        "de su lado derecho donde el precio sombra sigue siendo válido. Fuera de él, resuelve de nuevo."
+    )
 
     model = st.session_state.get("model")
     solutions = st.session_state.get("solutions", {})
