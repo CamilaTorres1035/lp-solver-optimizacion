@@ -56,6 +56,17 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+# Si aun así una fórmula es más ancha que la pantalla, que se desplace en vez de cortarse.
+# Si aun así una fórmula es más ancha que la pantalla, que se desplace en vez de cortarse.
+st.markdown(
+    """
+<style>
+.katex-display { overflow-x: auto; overflow-y: hidden; }
+[data-testid="stMarkdownContainer"] { overflow-x: auto; overflow-y: hidden; }
+</style>
+""",
+    unsafe_allow_html=True,
+)
 
 # 3. Inicialización de Session State (HU-05)
 #    El patrón "if not in" evita sobrescribir el valor en cada rerun.

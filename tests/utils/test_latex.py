@@ -121,6 +121,16 @@ class TestLatexExpresiones(unittest.TestCase):
         self.assertNotIn("x_12", text)
         self.assertTrue(text.rstrip().endswith(r"\le 100 \end{aligned}"))
         self.assertTrue(balanced(text))
+    
+    def test_fracciones_anchas_se_parten_aunque_sean_pocos_terminos(self):
+        """
+        Entrada: 8 términos con fracciones de tres cifras (ancho > MAX_INLINE_WEIGHT).
+        Salida esperada: se parte en aligned en vez de quedar en una línea, con llaves balanceadas.
+        """
+        text = latex_constraint([F(-111, 113)] * 8, "<=", F(1))
+        self.assertTrue(text.startswith(r"\begin{aligned}"))
+        self.assertGreaterEqual(text.count(r"\\"), 1)
+        self.assertTrue(balanced(text))
 
     def test_coeficiente_desconocido_en_la_vista_previa(self):
         """

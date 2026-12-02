@@ -65,6 +65,15 @@ def _parse_or_none(text: str):
     except ValueError:
         return None
 
+def _math(latex: str) -> str:
+    """
+    Fórmula en línea para st.markdown/st.info. Si va partida en `aligned`, \\displaystyle evita
+    que KaTeX la dibuje en tamaño reducido (fracciones diminutas). Solo para la pantalla: el PDF
+    no entiende \\displaystyle, por eso no se pone dentro de formatting.py.
+    """
+    if r"\begin{aligned}" in latex:
+        latex = r"\displaystyle " + latex
+    return f"${latex}$"
 
 def _number_format() -> str:
     """Formato elegido en la barra lateral ("Fracción" o "Decimal"); Fracción si aún no se ha elegido."""
@@ -254,8 +263,7 @@ def render_model_tab() -> None:
 
         # VISTA PREVIA DE LA ECUACIÓN
         # Se calcula con el borrador ya actualizado, por eso refleja lo que el usuario acaba de escribir en la misma ejecución
-        st.info(f"${_latex_objective_preview(form['sense'], form['objective'])}$",
-                icon=":material/functions:")
+        st.info(_math(_latex_objective_preview(form['sense'], form['objective'])), icon=":material/functions:")
 
     # Restricciones (tarjetas)
     header_left, header_right = st.columns([3, 1], vertical_alignment="bottom")
@@ -356,14 +364,14 @@ def _render_constraint_card(idx: int, row: dict, n_variables: int, version: int)
     
     with st.container(border=True):
         # Header de la tarjeta: etiqueta + vista previa + botón eliminar
-        header_cols = st.columns([0.6, 4, 0.5], vertical_alignment="center")
+        header_cols = st.columns([0.5, 8, 0.6], vertical_alignment="center") 
         
         with header_cols[0]:
             st.markdown(f"**R{idx + 1}**")
         
         with header_cols[1]:
             # Vista previa en LaTeX (decisión 12), en tamaño legible
-            st.markdown(f"${_latex_constraint_preview(row, n_variables)}$")
+            st.markdown(_math(_latex_constraint_preview(row, n_variables)))
         
         with header_cols[2]:
             if st.button("", icon=":material/delete:", key=f"del_{version}_{idx}", help="Eliminar esta restricción", use_container_width=True):
