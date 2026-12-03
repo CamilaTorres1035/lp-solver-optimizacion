@@ -143,6 +143,40 @@ class TestVerticesTable(unittest.TestCase):
         _, result = _wyndor()
         self.assertEqual(hidden_vertices_count(result), 0)
 
+class TestIsoprofitSweep(unittest.TestCase):
+    def test_sin_objetivo_no_hay_deslizador(self):
+        model, result = _wyndor()
+        fig = build_graphical_figure(result, sense=model.sense)
+        self.assertEqual(len(fig.layout.sliders), 0)
+        self.assertEqual(len(fig.frames), 0)
+
+    def test_maximizar_avanza_con_z_creciente_y_termina_en_el_optimo(self):
+        model, result = _wyndor()
+        fig = build_graphical_figure(result, sense=model.sense, objective=model.objective)
+        slider = fig.layout.sliders[0]
+        labels = [s.label for s in slider.steps]
+        self.assertEqual(slider.active, 0)
+        self.assertEqual(labels[0], "0")             # recta por el origen
+        self.assertEqual(labels[-1], "36")           # termina exactamente en el óptimo
+        self.assertEqual(fig.frames[-1].name, "opt")
+
+    def test_minimizar_avanza_con_z_decreciente(self):
+        model, result = _result("min", ["1", "2"], [(["1", "1"], ">=", "2")])
+        fig = build_graphical_figure(result, sense=model.sense, objective=model.objective)
+        labels = [s.label for s in fig.layout.sliders[0].steps]
+        self.assertGreater(float(labels[0]), float(labels[-1]))
+        self.assertTrue(any("Isocosto" in (t.name or "") for t in fig.data))
+
+    def test_una_sola_traza_animada_y_un_frame_por_paso(self):
+        model, result = _wyndor()
+        fig = build_graphical_figure(result, sense=model.sense, objective=model.objective)
+        self.assertEqual(len(_red_traces(fig)), 1)
+        self.assertEqual(len(fig.frames), len(fig.layout.sliders[0].steps))
+    
+    def test_minimizar_termina_en_el_optimo(self):
+        model, result = _result("min", ["1", "2"], [(["1", "1"], ">=", "2")])
+        fig = build_graphical_figure(result, sense=model.sense, objective=model.objective)
+        self.assertEqual(fig.frames[-1].name, "opt")
 
 if __name__ == "__main__":
     unittest.main()

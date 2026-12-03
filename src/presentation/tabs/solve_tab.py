@@ -209,13 +209,22 @@ def _render_graphical_result(
 
     graphical = solution.graphical
     figure = build_graphical_figure(
-        graphical, sense=model.sense, number_format=number_format
+        graphical,
+        sense=model.sense,
+        number_format=number_format,
+        objective=model.objective,
     )
     st.plotly_chart(figure, width="stretch")
-    st.caption(
+    caption = (
         "Escala 1:1 — una unidad de x₁ ocupa lo mismo que una unidad de x₂; "
-        "la cuadrícula es cuadrada"
+        "la cuadrícula es cuadrada."
     )
+    if graphical.isoprofit_segment is not None:
+        caption += (
+            " Mueve el deslizador para barrer la recta de Z: el óptimo es el último punto "
+            "de la región que toca antes de salir."
+        )
+    st.caption(caption)
 
     st.subheader("Vértices")
     hidden = hidden_vertices_count(graphical)

@@ -18,6 +18,7 @@ from typing import Sequence, Tuple
 import plotly.graph_objects as go
 
 from domain.model.enums import OptimizationSense
+from domain.solver.graphical_solver import line_segment_in_window
 from application.result_tables import build_vertices_rows  # noqa: F401  (reexport)
 from domain.solver.solution import GraphicalResult
 from utils.formatting import (
@@ -46,6 +47,7 @@ def build_graphical_figure(
     *,
     sense: OptimizationSense,
     number_format: str = FRACTION_MODE,
+    objective=None,          # (c1, c2); si se pasa, la recta de Z se vuelve un deslizador
 ) -> go.Figure:
     """Construye la gráfica 2D del método gráfico."""
     xmin, xmax, ymin, ymax = (float(v) for v in result.window)
@@ -59,10 +61,15 @@ def build_graphical_figure(
         _add_optimal_segment(fig, result.optimal_segment)
     if result.optimal_vertices:
         _add_optimal_markers(fig, result.optimal_vertices, number_format)
+    sweep = None
     if result.isoprofit_segment is not None and result.isoprofit_z is not None:
-        _add_isoprofit_line(
-            fig, result.isoprofit_segment, result.isoprofit_z, sense, number_format
-        )
+        if result.isoprofit_segment is not None and result.isoprofit_z is not None:
+            if objective is not None:
+                sweep = _add_isoprofit_sweep(fig, result, objective, sense, number_format)
+            else:
+                _add_isoprofit_line(
+                    fig, result.isoprofit_segment, result.isoprofit_z, sense, number_format
+                )
 
     span = max(xmax - xmin, ymax - ymin)
     step = float(_nice_step(span))
@@ -85,6 +92,8 @@ def build_graphical_figure(
         legend=dict(orientation="h", yanchor="top", y=-0.18, x=0),
         template="plotly_white",
     )
+    if sweep is not None:
+        fig.update_layout(**sweep)
     return fig
 
 
@@ -266,4 +275,132 @@ def hidden_vertices_count(result: GraphicalResult) -> int:
     return sum(
         1 for v in result.vertices
         if not (xmin <= v.point[0] <= xmax and ymin <= v.point[1] <= ymax)
+    )
+    
+_SWEEP_STEPS = 60
+_NO_ANIMATION = dict(
+    mode="immediate", frame=dict(duration=0, redraw=True), transition=dict(duration=0)
+)
+
+def _sweep_message(z: Fraction, z_opt: Fraction, z_lo: Fraction, z_hi: Fraction,
+                   unbounded: bool) -> str:
+    """Texto sobre la gráfica según dónde esté la recta. Con región abierta no se afirma nada."""
+    if unbounded:
+        return ""
+    if z == z_opt:
+        return "Óptimo: Z no puede mejorar sin salir de la región factible."
+    if z_lo <= z <= z_hi:
+        return "La recta corta la región factible: hay puntos factibles con este Z."
+    return "La recta no toca la región factible: ningún punto factible tiene este Z."
+
+
+def _add_isoprofit_sweep(
+    fig: go.Figure,
+    result: GraphicalResult,
+    objective,
+    sense: OptimizationSense,
+    number_format: str,
+) -> dict:
+    """
+    Desplazamiento paralelo de la recta de Z, con deslizador y botón de animación.
+
+    - Maximizar: parte de un Z bajo (la recta por el origen si la región lo permite) y avanza hacia
+      afuera, aumentando Z, hasta pasar el óptimo y salir de la región.
+    - Minimizar: parte de un Z alto, por fuera de la región, y avanza hacia adentro, disminuyendo Z.
+    Es UNA sola traza cuyos puntos cambian en cada frame; el último paso exacto es el óptimo.
+    Devuelve los ajustes de layout que se aplican después del layout principal.
+    """
+    c1, c2 = objective
+    z_opt = result.isoprofit_z
+    maximize = sense == OptimizationSense.MAXIMIZE
+    kind = "Isoutilidad" if maximize else "Isocosto"
+    xmin, xmax, ymin, ymax = (float(v) for v in result.window)
+
+    fev = [v.z_value for v in result.vertices if v.is_feasible]
+    z_lo, z_hi = min(fev), max(fev)
+    pad = (z_hi - z_lo) / 4 or Fraction(1)
+
+    if maximize:
+        start, end = min(Fraction(0), z_lo), z_opt      # sube hasta el óptimo y se detiene
+    else:
+        start, end = z_hi + pad, z_opt                  # baja hasta el óptimo y se detiene
+    zs = sorted(
+        {start + (end - start) * Fraction(i, _SWEEP_STEPS - 1) for i in range(_SWEEP_STEPS)}
+        | {z_opt},                      # el óptimo exacto siempre es un paso
+        reverse=not maximize,           # el deslizador siempre avanza en el sentido en que Z mejora
+    )
+
+    def segment_xy(z):
+        seg = line_segment_in_window(c1, c2, z, result.window)
+        if seg is None:                 # la recta no cruza la ventana en este Z
+            return [None], [None]
+        return [float(seg[0][0]), float(seg[1][0])], [float(seg[0][1]), float(seg[1][1])]
+
+    sweep_index = len(fig.data)
+    x0, y0 = segment_xy(zs[0])
+    fig.add_trace(go.Scatter(
+        x=x0, y=y0, mode="lines", hoverinfo="skip",
+        name=f"{kind} (mueve el deslizador)",
+        line=dict(color="red", width=3, dash="dash"),
+    ))
+
+    frames, steps = [], []
+    for i, z in enumerate(zs):
+        xs, ys = segment_xy(z)
+        name = "opt" if z == z_opt else str(i)
+        message = _sweep_message(z, z_opt, z_lo, z_hi, result.region_is_unbounded)
+        frames.append(go.Frame(
+            name=name, traces=[sweep_index],
+            data=[go.Scatter(x=xs, y=ys)],
+            layout=go.Layout(title_text=message),
+        ))
+        label = format_number(z, number_format) if z == z_opt else f"{float(z):.4g}"
+        steps.append(dict(method="animate", label=label, args=[[name], _NO_ANIMATION]))
+    fig.frames = frames
+
+    # Flecha que indica hacia dónde mejora Z (en minimizar, al revés del gradiente).
+    span = max(xmax - xmin, ymax - ymin)
+    norm = math.hypot(float(c1), float(c2))           # > 0: el objetivo no es constante
+    sign = 1 if maximize else -1
+    dx = sign * float(c1) / norm * 0.12 * span
+    dy = sign * float(c2) / norm * 0.12 * span
+    tail_x = xmin + 0.15 * span + (-dx if dx < 0 else 0)
+    tail_y = ymin + 0.15 * span + (-dy if dy < 0 else 0)
+    fig.add_annotation(
+        x=tail_x + dx, y=tail_y + dy, ax=tail_x, ay=tail_y,
+        xref="x", yref="y", axref="x", ayref="y",
+        showarrow=True, arrowhead=3, arrowwidth=2.5, arrowcolor="red",
+        text="Z aumenta" if maximize else "Z disminuye",
+        font=dict(color="red", size=12), yshift=14,
+    )
+
+    return dict(
+        height=660,
+        margin=dict(l=56, r=24, t=56, b=56),
+        title=dict(
+            text=_sweep_message(zs[0], z_opt, z_lo, z_hi, result.region_is_unbounded),
+            x=0.02, xanchor="left", font=dict(size=13),
+        ),
+        legend=dict(orientation="h", yanchor="top", y=-0.30, x=0),
+        updatemenus=[dict(
+            type="buttons", direction="left", showactive=False,
+            x=0.0, xanchor="left", y=-0.16, yanchor="top", pad=dict(t=0, r=6),
+            buttons=[
+                dict(label="▶ Animar", method="animate", args=[None, dict(
+                    mode="immediate", fromcurrent=False,
+                    frame=dict(duration=60, redraw=True), transition=dict(duration=0))]),
+                dict(label="⏸ Pausa", method="animate", args=[[None], dict(
+                    mode="immediate", frame=dict(duration=0, redraw=False),
+                    transition=dict(duration=0))]),
+                dict(label="★ Óptimo", method="animate", args=[["opt"], _NO_ANIMATION]),
+            ],
+        )],
+        sliders=[dict(
+            active=0, steps=steps,
+            x=0.36, xanchor="left", len=0.62, y=-0.16, yanchor="top",
+            currentvalue=dict(prefix="Z = ", font=dict(size=14)),
+            ticklen=0, tickwidth=0, minorticklen=0,
+            font=dict(color="rgba(0,0,0,0)"),       # oculta las 60 etiquetas; queda el "Z = …"
+            pad=dict(t=0, b=0),
+        )],
     )
