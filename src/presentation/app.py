@@ -57,7 +57,6 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 # Si aun así una fórmula es más ancha que la pantalla, que se desplace en vez de cortarse.
-# Si aun así una fórmula es más ancha que la pantalla, que se desplace en vez de cortarse.
 st.markdown(
     """
 <style>
@@ -85,6 +84,29 @@ discard_stale_results(st.session_state)
 st.title(":material/calculate: Solver de Programación Lineal")
 st.caption("Define tu modelo, resuélvelo paso a paso con el método simplex y analiza la sensibilidad.")
 st.markdown("---")
+
+import streamlit.components.v1 as components
+
+components.html("""
+<script>
+const doc = window.parent.document;
+if (!doc.__enterNext) {
+  doc.__enterNext = true;
+  doc.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    const el = e.target;
+    if (el.tagName !== 'INPUT') return;
+    if (!el.closest('[data-testid="stTextInput"], [data-testid="stNumberInput"]')) return;
+    const scope = el.closest('[data-testid="stMain"]') || doc;
+    const fields = [...scope.querySelectorAll(
+      '[data-testid="stTextInput"] input, [data-testid="stNumberInput"] input')]
+      .filter(i => !i.disabled && i.offsetParent !== null);
+    const next = fields[fields.indexOf(el) + 1];
+    if (next) setTimeout(() => { next.focus(); next.select(); }, 150);
+  }, true);
+}
+</script>
+""", height=0)
 
 # --- Barra lateral ---
 if "number_format" not in st.session_state:

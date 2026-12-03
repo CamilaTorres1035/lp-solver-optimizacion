@@ -340,7 +340,7 @@ def render_model_tab() -> None:
             )
         else:
             st.button(
-                "Confirmar modelo y resolver", type="primary", icon=":material/check:",
+                "Confirmar modelo e ir a resolver", type="primary", icon=":material/check:",
                 key="confirm_model_main", on_click=confirm_and_open_solver,
             )
     else:
