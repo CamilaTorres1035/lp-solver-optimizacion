@@ -19,6 +19,9 @@ Aplicación interactiva para resolver problemas de Programación Lineal (PL) mos
 - **Manual de usuario**: [PDF](docs/Manual_Usuario_Solver_PL.pdf) · [Word](docs/Manual_Usuario_Solver_PL.docx). Explica cómo definir un modelo, resolver dos problemas de ejemplo paso a paso, leer la sensibilidad y exportar.
 - **Video de demostración** (con narración): [ver demo (MP4)](https://drive.google.com/file/d/1nlHiXpj0hFpQbEIl27WWkqX5U7cnj8ui/view?usp=sharing).
 
+![Demo Solver PL](https://github.com/user-attachments/assets/f1549728-d0d2-4ab1-a61d-2439f1d4684a)
+<img width="960" height="540" alt="demo_readme" src="https://github.com/user-attachments/assets/f1549728-d0d2-4ab1-a61d-2439f1d4684a" />
+
 ## Características
 
 - **Método gráfico** (HU-04): rectas rotuladas, región factible, vértices FEV con su Z, recta de isoutilidad/isocosto en rojo y tabla de vértices.
