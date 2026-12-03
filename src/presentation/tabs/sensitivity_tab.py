@@ -1,21 +1,26 @@
+"""Pestaña Sensibilidad."""
 import streamlit as st
 
+from application.sensitivity_tables import (
+    EFFECTS_ROWS,
+    active_summary,
+    constraint_rows,
+    interpretations,
+    variable_rows,
+)
 from application.use_cases.analyze_sensitivity import analyze_sensitivity
-from domain.model.enums import Relation
 from domain.solver.solution import SolutionStatus
-from utils.formatting import format_number
 
-"""Pestaña Sensibilidad """
-
-def _limit(value, is_lower, number_format):
-    if value is None:
-        return "-∞" if is_lower else "+∞"
-    return format_number(value, number_format)
+_ROW_PX = 35          # alto aproximado de una fila (y del encabezado) en st.dataframe
+_MAX_TABLE_PX = 320
 
 
-def _show_interpretations(title, rows):
-    texts = [row.interpretation for row in rows]
+def _table_height(n_rows: int) -> int:
+    """Alto ajustado al contenido: sin espacio vacío, con tope para modelos grandes."""
+    return min(_ROW_PX * (n_rows + 1) + 3, _MAX_TABLE_PX)
 
+
+def _show_interpretations(title: str, texts: list[str]) -> None:
     if len(texts) > 8:
         with st.expander(title):
             for text in texts:
@@ -26,7 +31,6 @@ def _show_interpretations(title, rows):
 
 
 def render_sensitivity_tab() -> None:
-    st.header("Sensibilidad")
     st.caption(
         "Cómo leer los rangos: el de una variable es el intervalo en que puede cambiar su "
         "coeficiente sin que cambie la solución óptima. El de una restricción es el intervalo "
@@ -53,92 +57,37 @@ def render_sensitivity_tab() -> None:
 
     report = st.session_state.sensitivity
     number_format = st.session_state.get("number_format", "Fracción")
+    var_texts, constraint_texts = interpretations(report, model, number_format)
 
     st.subheader("Variables")
     st.dataframe(
-        [
-            {
-                "Variable": row.name,
-                "Valor Final": format_number(row.final_value, number_format),
-                "Costo Reducido": format_number(row.reduced_cost, number_format),
-                "Coeficiente Objetivo": format_number(
-                    row.objective_coefficient, number_format
-                ),
-                "Límite Inferior": _limit(row.lower_limit, True, number_format),
-                "Límite Superior": _limit(row.upper_limit, False, number_format),
-            }
-            for row in report.variables
-        ],
+        variable_rows(report, number_format),
         hide_index=True,
         width="stretch",
-        height=320,
+        height=_table_height(len(report.variables)),
     )
-    _show_interpretations("Interpretaciones de variables", report.variables)
+    _show_interpretations("Interpretaciones de variables", var_texts)
 
     st.subheader("Restricciones")
     st.dataframe(
-        [
-            {
-                "Restricción": row.name,
-                "Valor Final": format_number(row.final_value, number_format),
-                "Precio Sombra": format_number(row.shadow_price, number_format),
-                "Lado Derecho": format_number(row.rhs, number_format),
-                "Límite Inferior": _limit(row.lower_limit, True, number_format),
-                "Límite Superior": _limit(row.upper_limit, False, number_format),
-            }
-            for row in report.constraints
-        ],
+        constraint_rows(report, number_format),
         hide_index=True,
         width="stretch",
-        height=320,
+        height=_table_height(len(report.constraints)),
     )
 
-    active = []
-    inactive = []
-    for row, constraint in zip(report.constraints, model.constraints):
-        if row.is_active:
-            active.append(row.name)
-        else:
-            if constraint.relation == Relation.LESS_EQUAL:
-                margin = constraint.rhs - row.final_value
-                label = "holgura"
-            else:
-                margin = row.final_value - constraint.rhs
-                label = "exceso"
-            inactive.append(
-                f"{row.name} ({label}: {format_number(margin, number_format)})"
-            )
-
+    active, inactive = active_summary(report, model, number_format)
     st.markdown(f"**Activas:** {', '.join(active) or 'ninguna'}")
     st.markdown(f"**Inactivas:** {', '.join(inactive) or 'ninguna'}")
-    _show_interpretations("Interpretaciones de restricciones", report.constraints)
+    _show_interpretations("Interpretaciones de restricciones", constraint_texts)
 
     st.subheader("Síntesis de efectos")
     st.caption("Efectos de cambiar un parámetro, siempre dentro de su rango.")
-
     st.dataframe(
-        [
-            {
-                "Cambio en": "cⱼ de una VNB",
-                "Base (VB)": "Permanece",
-                "Solución (X*)": "Permanece",
-                "FO (Z*)": "Permanece",
-            },
-            {
-                "Cambio en": "cⱼ de una VB",
-                "Base (VB)": "Permanece",
-                "Solución (X*)": "Permanece",
-                "FO (Z*)": "Cambia",
-            },
-            {
-                "Cambio en": "bᵢ (recurso o requerimiento)",
-                "Base (VB)": "Permanece",
-                "Solución (X*)": "Cambia",
-                "FO (Z*)": "Cambia",
-            },
-        ],
+        list(EFFECTS_ROWS),
         hide_index=True,
         width="stretch",
+        height=_table_height(len(EFFECTS_ROWS)),
     )
 
     for note in report.notes:

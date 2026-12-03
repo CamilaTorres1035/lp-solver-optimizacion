@@ -38,6 +38,10 @@ from application.use_cases.invalidate_results import (
     discard_stale_results,
     invalidate_results,
 )
+from presentation.nav import (
+    TAB_EXPORTAR, TAB_KEY, TAB_MODELO, TAB_RESOLVER, TAB_SENSIBILIDAD,
+    confirm_and_open_solver, go_to_tab,
+)
 # Pestañas
 from presentation.tabs.model_tab import render_model_tab  # HU-01
 from presentation.tabs.solve_tab import render_solve_tab  # HU-04
@@ -51,6 +55,16 @@ st.set_page_config(
     page_icon=":material/calculate:",
     layout="wide",
     initial_sidebar_state="expanded",
+)
+# Si aun así una fórmula es más ancha que la pantalla, que se desplace en vez de cortarse.
+st.markdown(
+    """
+<style>
+.katex-display { overflow-x: auto; overflow-y: hidden; }
+[data-testid="stMarkdownContainer"] { overflow-x: auto; overflow-y: hidden; }
+</style>
+""",
+    unsafe_allow_html=True,
 )
 
 # 3. Inicialización de Session State (HU-05)
@@ -70,6 +84,29 @@ discard_stale_results(st.session_state)
 st.title(":material/calculate: Solver de Programación Lineal")
 st.caption("Define tu modelo, resuélvelo paso a paso con el método simplex y analiza la sensibilidad.")
 st.markdown("---")
+
+import streamlit.components.v1 as components
+
+components.html("""
+<script>
+const doc = window.parent.document;
+if (!doc.__enterNext) {
+  doc.__enterNext = true;
+  doc.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    const el = e.target;
+    if (el.tagName !== 'INPUT') return;
+    if (!el.closest('[data-testid="stTextInput"], [data-testid="stNumberInput"]')) return;
+    const scope = el.closest('[data-testid="stMain"]') || doc;
+    const fields = [...scope.querySelectorAll(
+      '[data-testid="stTextInput"] input, [data-testid="stNumberInput"] input')]
+      .filter(i => !i.disabled && i.offsetParent !== null);
+    const next = fields[fields.indexOf(el) + 1];
+    if (next) setTimeout(() => { next.focus(); next.select(); }, 150);
+  }, true);
+}
+</script>
+""", height=0)
 
 # --- Barra lateral ---
 if "number_format" not in st.session_state:
@@ -99,20 +136,15 @@ with st.sidebar.popover("Reiniciar sesión", icon=":material/restart_alt:", use_
 
 # --- Pestañas ---
 # Decisión 14: solo se ejecuta la pestaña activa (T6). Con on_change="rerun", `.open` indica cuál está seleccionada; el formulario de ~440 campos ya no se rehace en cada clic de navegación.
-_TAB_MODELO = ":material/edit_note: Definir Modelo"
-_TAB_RESOLVER = ":material/play_arrow: Resolver"
-_TAB_SENSIBILIDAD = ":material/query_stats: Sensibilidad"
-_TAB_EXPORTAR = ":material/download: Exportar"
-
 # Se fija UNA sola vez: con modelo confirmado abre en Resolver, si no en Definir Modelo. No se recalcula en cada rerun para no sacar al usuario de la pestaña en la que trabaja.
-if "seccion_activa" not in st.session_state:
-    st.session_state.seccion_activa = (
-        _TAB_RESOLVER if st.session_state.get("model_defined") else _TAB_MODELO
+if TAB_KEY not in st.session_state:
+    st.session_state[TAB_KEY] = (
+        TAB_RESOLVER if st.session_state.get("model_defined") else TAB_MODELO
     )
 
 tab1, tab2, tab3, tab4 = st.tabs(
-    [_TAB_MODELO, _TAB_RESOLVER, _TAB_SENSIBILIDAD, _TAB_EXPORTAR],
-    key="seccion_activa",
+    [TAB_MODELO, TAB_RESOLVER, TAB_SENSIBILIDAD, TAB_EXPORTAR],
+    key=TAB_KEY,
     on_change="rerun",
 )
 
@@ -128,10 +160,12 @@ if tab2.open:
 
 if tab3.open:
     with tab3:
+        st.header("Sensibilidad")
         render_sensitivity_tab()
 
 if tab4.open:
     with tab4:
+        st.header("Exportar")
         render_export_tab()
 
 # --- Panel de estado (se escribe al final, ver `status_slot`) ---
@@ -151,3 +185,19 @@ with status_slot:
     
     if st.session_state.get("results_invalidated") and not st.session_state.solutions:
         st.info("Cambiaste el modelo: debes resolver nuevamente.", icon=":material/refresh:")
+    
+    # Acciones siempre visibles (la barra lateral no se desplaza con la página)
+    active_tab = st.session_state.get(TAB_KEY)
+    if st.session_state.model_defined:
+        if st.session_state.solutions and active_tab != TAB_SENSIBILIDAD:
+            st.button("Ver sensibilidad", icon=":material/query_stats:",
+                      key="goto_sens_sidebar", use_container_width=True,
+                      on_click=go_to_tab, args=(TAB_SENSIBILIDAD,))
+        elif active_tab != TAB_RESOLVER:
+            st.button("Ir a Resolver", icon=":material/play_arrow:", type="primary",
+                      key="goto_solve_sidebar", use_container_width=True,
+                      on_click=go_to_tab, args=(TAB_RESOLVER,))
+    elif st.session_state.get("form_valid"):
+        st.button("Confirmar e ir a resolver", icon=":material/check:", type="primary",
+                  key="confirm_model_sidebar", use_container_width=True,
+                  on_click=confirm_and_open_solver)

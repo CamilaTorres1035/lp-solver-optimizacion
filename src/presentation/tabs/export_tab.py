@@ -35,10 +35,12 @@ from utils.formatting import FRACTION_MODE
 
 _CONTENT_OPTIONS = (MODE_STEP_BY_STEP, MODE_DIRECT)   # opciones del selector "Contenido"
 
+def _toast_download(file_name: str) -> None:
+    """Callback de los botones de descarga: avisa que la descarga empezó."""
+    st.toast(f"Descarga iniciada: {file_name}", icon=":material/download_done:")
 
 def render_export_tab() -> None:
-    """Dibuja la pestaña completa: la sección del PDF y la de JSON (pendiente)."""
-    st.header("Exportar y guardar")
+    """Dibuja la pestaña completa: la sección del PDF y la de JSON."""
     _render_pdf_section()
     st.divider()
     _render_json_section()
@@ -129,11 +131,13 @@ def _render_pdf_section() -> None:
         return cache[key]
 
     # data=build (la función, sin llamarla): Streamlit la ejecuta solo al hacer clic.
-    # on_click="ignore": descargar no vuelve a ejecutar la página.
+    # on_click=_toast_download: avisa con un toast (la página se vuelve a ejecutar tras la
+    # descarga, pero el PDF no se regenera gracias a pdf_cache).
+    pdf_name = document_file_name(label, mode)
     st.download_button(
-        "Descargar PDF", data=build, file_name=document_file_name(label, mode),
+        "Descargar PDF", data=build, file_name=pdf_name,
         mime="application/pdf", icon=":material/picture_as_pdf:", type="primary",
-        on_click="ignore", key="download_pdf",
+        on_click=_toast_download, args=(pdf_name,), key="download_pdf",
     )
     st.caption("Se genera al pulsar el botón; con un modelo de 20×20 puede tardar unos segundos.")
 
@@ -148,7 +152,8 @@ def _render_json_section() -> None:
     
     st.download_button(
         "Guardar problema (JSON)", data=export_model.data, file_name=export_model.file_name,
-        mime="application/json", icon=":material/save:", key="download_json", on_click="ignore",
+        mime="application/json", icon=":material/save:", key="download_json",
+        on_click=_toast_download, args=(export_model.file_name,),
     )
     st.caption("Los coeficientes se guardan como texto exacto (p. ej. \"3/2\"). "
                "El archivo se genera en memoria; nada se escribe en el servidor.")

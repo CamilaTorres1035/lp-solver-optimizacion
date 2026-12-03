@@ -3,6 +3,8 @@ Formato compartido de números y expresiones (Fracción / Decimal).
 
 El modo de formato lo decide quien llama (la UI lo lee de `st.session_state.number_format`).
 """
+import re
+
 from fractions import Fraction
 from typing import Sequence, Tuple, Union
 
@@ -124,8 +126,58 @@ _LATEX_RELATION = {
     "<=": r"\le", ">=": r"\ge", "=": "=",
     "≤": r"\le", "≥": r"\ge",
 }
-MAX_INLINE_TERMS = 8   # con más términos la expresión se parte en líneas
-TERMS_PER_LINE = 6     # términos por línea cuando se parte
+MAX_INLINE_TERMS = 8      # con más términos la expresión se parte en líneas
+MAX_INLINE_WEIGHT = 64    # ...o si, aun con menos términos, el ancho estimado supera esto
+TERMS_PER_LINE = 6        # tope de términos por línea cuando se parte
+MAX_LINE_WEIGHT = 48      # ancho estimado máximo por línea
+UNKNOWN = r"\text{?}"     # (esta ya existe; déjala como está)
+
+_FRAC = re.compile(r"\\frac\{(\d+)\}\{(\d+)\}")
+_LATEX_NOISE = re.compile(r"\\(?:left|right|text)|[{}\\_]")
+
+
+def _term_weight(term: str) -> int:
+    """
+    Ancho aproximado de un término, en "caracteres". Una fracción pesa como su número más largo
+    (+1) y los comandos de LaTeX (\\left, llaves, subíndices) no cuentan. Es una estimación para
+    decidir dónde partir la línea, no una medida exacta.
+    """
+    flat = _FRAC.sub(lambda m: "0" * (max(len(m.group(1)), len(m.group(2))) + 1), term)
+    return len(_LATEX_NOISE.sub("", flat)) + 1
+
+
+def _split_lines(terms: list) -> list:
+    """Agrupa los términos en líneas: máximo TERMS_PER_LINE por línea y MAX_LINE_WEIGHT de ancho."""
+    lines, current, weight = [], [], 0
+    for term in terms:
+        w = _term_weight(term)
+        if current and (len(current) >= TERMS_PER_LINE or weight + w > MAX_LINE_WEIGHT):
+            lines.append(current)
+            current, weight = [], 0
+        current.append(term)
+        weight += w
+    if current:
+        lines.append(current)
+    return lines
+
+
+def _join_terms(terms: list, tail: str = "") -> str:
+    """
+    Une los términos y le agrega `tail` al final (por ejemplo ' \\le 4').
+
+    Va en una sola línea si hay pocos términos Y no son demasiado anchos (fracciones, paréntesis
+    con M...). Si no, se parte con el entorno aligned: las líneas se separan con \\\\ y se alinean
+    en el &. Sin términos, la expresión es '0'.
+    """
+    if not terms:
+        terms = ["0"]
+    total = sum(_term_weight(t) for t in terms)
+    if len(terms) <= MAX_INLINE_TERMS and total <= MAX_INLINE_WEIGHT:
+        return " ".join(terms) + tail
+    lines = [" ".join(line) for line in _split_lines(terms)]
+    body = r" \\ &".join(lines)
+    return rf"\begin{{aligned}} &{body}{tail} \end{{aligned}}"
+
 UNKNOWN = r"\text{?}"   # coeficiente que aún no es un número válido (vista previa)
 
 
@@ -213,26 +265,6 @@ def _latex_terms(coefficients, names, mode: str) -> list:
         else:
             terms.append(f"{'-' if negative else '+'} {body}")
     return terms
-
-
-def _join_terms(terms: list, tail: str = "") -> str:
-    """
-    Une los términos en una expresión y le agrega `tail` al final (por ejemplo ' \\le 4').
-
-    Con más de MAX_INLINE_TERMS (8) términos, la expresión no cabría en una línea de la pantalla: se
-    parte en líneas de TERMS_PER_LINE (6) términos con el entorno aligned de LaTeX (las líneas se
-    separan con \\\\ y se alinean en el &). Sin términos, la expresión es '0'.
-    """
-    if not terms:
-        terms = ["0"]
-    if len(terms) <= MAX_INLINE_TERMS:
-        return " ".join(terms) + tail
-    lines = [
-        " ".join(terms[i:i + TERMS_PER_LINE]) for i in range(0, len(terms), TERMS_PER_LINE)
-    ]
-    body = r" \\ &".join(lines)
-    return rf"\begin{{aligned}} &{body}{tail} \end{{aligned}}"
-
 
 def _default_names(n: int) -> list:
     """Nombres por defecto de las variables de decisión: ['x1', 'x2', ..., 'xn']."""

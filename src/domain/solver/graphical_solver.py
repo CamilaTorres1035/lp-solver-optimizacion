@@ -39,7 +39,6 @@ Point = Tuple[Fraction, Fraction]                          # (x1, x2) o un vecto
 Window = Tuple[Fraction, Fraction, Fraction, Fraction]     # (xmin, xmax, ymin, ymax)
 HalfPlane = Tuple[Fraction, Fraction, Fraction]            # (a1, a2, b)  ->  a1*x1 + a2*x2 <= b
 
-
 class GraphicalSolver:
     """Solver gráfico: implementa el Protocol Solver."""
 
@@ -211,7 +210,7 @@ def _optimal_solution(
     isoprofit_segment = (
         None
         if objective_is_constant
-        else _line_segment_in_window(c1, c2, best_z, window)
+        else line_segment_in_window(c1, c2, best_z, window)
     )
 
     return Solution(
@@ -478,7 +477,7 @@ def _clip_polygon(
     return tuple(unique)
 
 
-def _line_segment_in_window(
+def line_segment_in_window(
     a1: Fraction,
     a2: Fraction,
     b: Fraction,
@@ -508,6 +507,7 @@ def _line_segment_in_window(
         return None  # la recta no cruza la ventana
     return ordered[0], ordered[-1]
 
+_line_segment_in_window = line_segment_in_window   # alias de compatibilidad
 
 def _constraint_lines_for_plot(
     constraints: Sequence[Constraint],
@@ -520,7 +520,7 @@ def _constraint_lines_for_plot(
         if a1 == 0 and a2 == 0:
             continue  # no es una recta
 
-        segment = _line_segment_in_window(a1, a2, c.rhs, window)
+        segment = line_segment_in_window(a1, a2, c.rhs, window)
         lines.append(GraphLine(
             label=f"R{c.original_index}",
             coefficients=(a1, a2),

@@ -163,7 +163,14 @@ def _remember_mode() -> None:
 
 # Estado
 # ======
-
+def _toast_solved(solution: Solution, method: SolverMethod) -> None:
+    """Aviso al terminar de resolver; si no hay óptimo, lo dice con otro icono."""
+    label = METHOD_LABELS[method]
+    if solution.status == SolutionStatus.OPTIMA:
+        st.toast(f"Modelo resuelto con {label}", icon=":material/task_alt:")
+    else:
+        st.toast(f"Resuelto con {label}: {solution.status.value}", icon=":material/warning:")
+        
 def _solve_and_store(model: LPModel, method: SolverMethod) -> None:
     """Ejecuta el caso de uso y guarda el resultado; los errores se muestran, no rompen la app."""
     try:
@@ -176,6 +183,7 @@ def _solve_and_store(model: LPModel, method: SolverMethod) -> None:
     st.session_state.solutions[method] = solution
     st.session_state.current_step = 0
     st.session_state.results_invalidated = False
+    _toast_solved(solution, method)
 
 
 def _current_solution(model: LPModel, method: SolverMethod):
@@ -209,13 +217,22 @@ def _render_graphical_result(
 
     graphical = solution.graphical
     figure = build_graphical_figure(
-        graphical, sense=model.sense, number_format=number_format
+        graphical,
+        sense=model.sense,
+        number_format=number_format,
+        objective=model.objective,
     )
     st.plotly_chart(figure, width="stretch")
-    st.caption(
+    caption = (
         "Escala 1:1 — una unidad de x₁ ocupa lo mismo que una unidad de x₂; "
-        "la cuadrícula es cuadrada"
+        "la cuadrícula es cuadrada."
     )
+    if graphical.isoprofit_segment is not None:
+        caption += (
+            " Mueve el deslizador para barrer la recta de Z: el óptimo es el último punto "
+            "de la región que toca antes de salir."
+        )
+    st.caption(caption)
 
     st.subheader("Vértices")
     hidden = hidden_vertices_count(graphical)
