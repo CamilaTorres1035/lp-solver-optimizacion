@@ -151,6 +151,8 @@ def render_model_tab() -> None:
     _ensure_form_state()
     if name := st.session_state.pop("json_loaded_toast", None):
         st.toast(f"Problema cargado desde {name}", icon=":material/upload_file:")
+    if name := st.session_state.pop("example_loaded_toast", None):
+        st.toast(f"Ejemplo cargado: {name}", icon=":material/content_paste_go:")
 
     form = st.session_state.model_form
     version = st.session_state.form_version
@@ -173,8 +175,9 @@ def render_model_tab() -> None:
         with col_load:
             if st.button("Cargar ejemplo", disabled=not selected_key, icon=":material/content_paste_go:"):
                 _load_example(selected_key)
-                st.session_state.form_version += 1 # Fuerza regeneración de keys de widgets
-                _invalidate_results() # Invalida cualquier modelo confirmado previo
+                st.session_state["example_loaded_toast"] = get_example(selected_key).name  # <- NUEVO
+                st.session_state.form_version += 1
+                _invalidate_results()
                 st.rerun()
 
         st.divider()
@@ -487,6 +490,7 @@ def _load_example(key: str) -> None:
     eso lo hace quien llama (render_model_tab) justo después, para recrear los widgets.
     """
     st.session_state.model_form = get_example(key).to_form()
+    
 
 def _invalidate_results() -> None:
     """Delega en el caso de uso de HU-05. Se llama ante cualquier edición. conserva el nombre, pero el cuerpo se reduce a una delegación"""

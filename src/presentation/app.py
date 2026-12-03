@@ -114,11 +114,7 @@ with st.sidebar.popover("Reiniciar sesión", icon=":material/restart_alt:", use_
 
 # --- Pestañas ---
 # Decisión 14: solo se ejecuta la pestaña activa (T6). Con on_change="rerun", `.open` indica cuál está seleccionada; el formulario de ~440 campos ya no se rehace en cada clic de navegación.
-_TAB_MODELO = ":material/edit_note: Definir Modelo"
-_TAB_RESOLVER = ":material/play_arrow: Resolver"
-
 # Se fija UNA sola vez: con modelo confirmado abre en Resolver, si no en Definir Modelo. No se recalcula en cada rerun para no sacar al usuario de la pestaña en la que trabaja.
-
 if TAB_KEY not in st.session_state:
     st.session_state[TAB_KEY] = (
         TAB_RESOLVER if st.session_state.get("model_defined") else TAB_MODELO
@@ -142,10 +138,12 @@ if tab2.open:
 
 if tab3.open:
     with tab3:
+        st.header("Sensibilidad")
         render_sensitivity_tab()
 
 if tab4.open:
     with tab4:
+        st.header("Exportar")
         render_export_tab()
 
 # --- Panel de estado (se escribe al final, ver `status_slot`) ---
@@ -178,6 +176,6 @@ with status_slot:
                       key="goto_solve_sidebar", use_container_width=True,
                       on_click=go_to_tab, args=(TAB_RESOLVER,))
     elif st.session_state.get("form_valid"):
-        st.button("Confirmar y resolver", icon=":material/check:", type="primary",
+        st.button("Confirmar e ir a resolver", icon=":material/check:", type="primary",
                   key="confirm_model_sidebar", use_container_width=True,
                   on_click=confirm_and_open_solver)

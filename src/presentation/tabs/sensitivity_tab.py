@@ -31,7 +31,6 @@ def _show_interpretations(title: str, texts: list[str]) -> None:
 
 
 def render_sensitivity_tab() -> None:
-    st.header("Sensibilidad")
     st.caption(
         "Cómo leer los rangos: el de una variable es el intervalo en que puede cambiar su "
         "coeficiente sin que cambie la solución óptima. El de una restricción es el intervalo "

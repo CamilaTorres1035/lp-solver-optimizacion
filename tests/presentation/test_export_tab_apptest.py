@@ -71,7 +71,7 @@ class TestExportTab(unittest.TestCase):
         self.assertFalse(at.exception)
         buttons = _download_buttons(at)
         self.assertEqual(len(buttons), 1)
-        self.assertTrue(buttons[0].proto.ignore_rerun)        # descargar no vuelve a ejecutar la app
+        self.assertFalse(buttons[0].proto.ignore_rerun)       # ahora hay callback (toast): la app se re-ejecuta tras descargar       # descargar no vuelve a ejecutar la app
         radios = _export_radios(at)
         self.assertEqual(radios["export_mode"].value, "Paso a paso")
         self.assertNotIn("export_method", radios)            # solo hay un resultado
