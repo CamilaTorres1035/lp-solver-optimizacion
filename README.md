@@ -16,6 +16,7 @@ Aplicación interactiva para resolver problemas de Programación Lineal (PL) mos
 
 ## Documentación y demo
 
+- **Demo en línea:** La aplicación está desplegada en Streamlit Cloud: **https://lp-solver-optimizacion.streamlit.app/**. No necesitas instalar nada para probarla.
 - **Manual de usuario**: [PDF](docs/Manual_Usuario_Solver_PL.pdf) · [Word](docs/Manual_Usuario_Solver_PL.docx). Explica cómo definir un modelo, resolver dos problemas de ejemplo paso a paso, leer la sensibilidad y exportar.
 - **Video de demostración** (con narración): [ver demo (MP4)](https://drive.google.com/file/d/1nlHiXpj0hFpQbEIl27WWkqX5U7cnj8ui/view?usp=sharing).
 
@@ -34,11 +35,9 @@ Aplicación interactiva para resolver problemas de Programación Lineal (PL) mos
 - **Ejemplos precargados** (HU-03): clásicos, los 7 de la rúbrica y tres modelos grandes (10×10, 15×15, 20×20).
 - **Estado de sesión robusto** (HU-05): si cambias el modelo, los resultados anteriores se descartan y se avisa que hay que resolver de nuevo. No hay persistencia en el servidor.
 
-## Demo en línea
-
-La aplicación está desplegada en Streamlit Cloud: **https://lp-solver-optimizacion.streamlit.app/**. No necesitas instalar nada para probarla; las secciones siguientes son para ejecutarla en tu equipo.
-
 ## Requisitos
+
+lo siguiente es para ejecutarla en tu equipo.
 
 - **Python 3.10+**
 - Dependencias (versión fija en `requirements.txt`): `streamlit`, `plotly`, `fpdf2` y `matplotlib` (estas dos últimas solo se usan al exportar el PDF; sin matplotlib el PDF sale con fórmulas en texto plano y sin figura).
