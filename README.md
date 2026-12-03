@@ -11,8 +11,15 @@ Aplicación interactiva para resolver problemas de Programación Lineal (PL) mos
 ## Equipo/Autores
 
 - **Camila Torres Chica**
-- **Daniel Sanchez Escobar**
+- **Daniel Sánchez Escobar**
 - **Jesica Estor Soto**
+
+## Documentación y demo
+
+- **Manual de usuario**: [PDF](docs/Manual_Usuario_Solver_PL.pdf) · [Word](docs/Manual_Usuario_Solver_PL.docx). Explica cómo definir un modelo, resolver dos problemas de ejemplo paso a paso, leer la sensibilidad y exportar.
+- **Video de demostración** (con narración): [ver demo (MP4)](https://drive.google.com/file/d/1nlHiXpj0hFpQbEIl27WWkqX5U7cnj8ui/view?usp=sharing).
+
+![Demo Solver PL](docs/demo_readme.gif)
 
 ## Características
 
@@ -42,7 +49,7 @@ La aplicación está desplegada en Streamlit Cloud: **https://lp-solver-optimiza
 1. Clona el repositorio:
 
    ```bash
-   git clone <url-del-repositorio>
+   git clone https://github.com/CamilaTorres1035/lp-solver-optimizacion
    cd lp-solver-optimizacion
    ```
 
@@ -72,7 +79,7 @@ La aplicación se abrirá automáticamente en el navegador (por defecto en `http
 
 ### Recorrido rápido
 
-1. **Definir Modelo**: carga un ejemplo, sube un JSON o escribe tu modelo; pulsa *Confirmar modelo*.
+1. **Definir Modelo**: carga un ejemplo, sube un JSON o escribe tu modelo; pulsa *Confirmar modelo e ir a resolver* (te lleva a **Resolver**).
 2. **Resolver**: elige método (Gráfico o Gran M) y modo (Directa / Paso a paso); pulsa *Resolver*.
 3. **Sensibilidad**: disponible si hay solución óptima.
 4. **Exportar**: descarga el PDF del procedimiento o guarda el problema en JSON.
@@ -112,6 +119,7 @@ Las pruebas de interfaz usan `streamlit.testing` (AppTest). La prueba de rendimi
 │   │   ├── tabs/          # model_tab, solve_tab, sensitivity_tab, export_tab
 │   │   └── components/    # plot_view, tableau_view, navigation, solution_view
 │   └── utils/             # formatting (fracción/decimal/LaTeX), examples
+├── docs/                  # Manual de usuario (PDF y Word) y video de demostración
 ├── tests/                 # unittest: domain, application, presentation, utils, rendimiento
 ├── README.md
 └── requirements.txt
@@ -143,7 +151,7 @@ Las capas dependen solo hacia adentro: `presentation -> application -> domain`; 
 | Sprint 0 | Completado | Tipos de dominio, `ValorM`, `linalg`, esqueleto ejecutable, pruebas de rendimiento |
 | Sprint 1 | Completado | Modelo, validación, estado de sesión, método gráfico |
 | Sprint 2 | Completado | Gran M y casos especiales, navegación y tableau (HU-08/09) y modo Directa / Paso a paso (HU-15) listos |
-| Sprint 3 | En progreso | Fórmulas LaTeX, sensibilidad (HU-11/12), PDF (HU-13) y JSON (HU-14) listas. |
+| Sprint 3 | Completado | Fórmulas LaTeX, sensibilidad (HU-11/12), PDF (HU-13) y JSON (HU-14) listas. |
 
 ## Referencias
 
